@@ -10,8 +10,8 @@ instruction. It works with an unmodified Safe v1.5.0.
 ## Status
 
 Under development, in phases described in [epics/2026_12_10_frame_signer.md](epics/2026_12_10_frame_signer.md). Done
-so far: the Foundry project. Planned: the `FrameSigner` contract and factory, a local devnet, a TypeScript client and
-an end-to-end flow.
+so far: the Foundry project, the `FrameSigner` contract, a local devnet and the encoding part of a TypeScript client.
+Planned: the factory, the rest of the client and an end-to-end flow.
 
 ## Quick start
 
@@ -33,6 +33,8 @@ devnet/stop.sh
 ```
 
 See [docs/devnet.md](docs/devnet.md).
+
+The TypeScript frame transaction client lives in `client/` (Node 22): `npm ci && npm test`.
 
 ## Documentation
 

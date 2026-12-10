@@ -1,0 +1,98 @@
+# Local devnet
+
+A private network with [EIP-8141](https://eips.ethereum.org/EIPS/eip-8141) frame transactions, run with
+[Kurtosis](https://docs.kurtosis.com/) and the [ethpandaops/ethereum-package](https://github.com/ethpandaops/ethereum-package).
+It follows the [hegota-devnet-0 spec](https://notes.ethereum.org/@ethpandaops/hegota-devnet-0): one Nethermind
+(`ethpandaops/nethermind:hegota-devnet-0`) and one Teku (`ethpandaops/teku:hegota-devnet-0`) node,
+`gloas_fork_epoch: 0` and `heze_fork_epoch: 1`. The spec uses Lighthouse, but `ethpandaops/lighthouse:hegota-devnet-0`
+is not published (Teku, Lodestar and Prysm have the tag). The EL activates Bogota (frame transactions) at the Heze
+epoch, so the chain supports frames from slot 32 (192 s with the 6 s slots used here).
+
+## Prerequisites
+
+- [Docker](https://docs.docker.com/engine/install/) with a running daemon, about 4 GB of free memory. Podman does not
+  work, see "Known issues".
+- [Kurtosis CLI](https://docs.kurtosis.com/install/), for example on Linux:
+  `echo "deb [trusted=yes] https://apt.fury.io/kurtosis-tech/ /" | sudo tee /etc/apt/sources.list.d/kurtosis.list && sudo apt update && sudo apt install kurtosis-cli`,
+  or `brew install kurtosis-tech/tap/kurtosis-cli` on macOS.
+- `curl` and `jq`.
+
+## Usage
+
+```sh
+devnet/start.sh    # start the network, wait for the fork, write devnet/.env
+devnet/status.sh   # print RPC URL, chain id, head and fork block
+devnet/stop.sh     # remove the enclave and devnet/.env
+```
+
+`devnet/.env` (git-ignored) holds:
+
+| Variable      | Value |
+|---------------|-------|
+| `RPC_URL`     | Host URL of the Nethermind JSON-RPC (port chosen by Kurtosis, so it changes with every start) |
+| `CHAIN_ID`    | Chain id from `eth_chainId` |
+| `PRIVATE_KEY` | First prefunded account (`0x8943545177806ED17B9F23F0a21ee5948eCaa776`) of the package's [default prefunded accounts](https://github.com/ethpandaops/ethereum-package/blob/main/src/prelaunch_data_generator/genesis_constants/genesis_constants.star). It is public, use it on the devnet only |
+
+## Configuration
+
+`devnet/network_params.yaml` is the ethereum-package args file. The settings that change often are variables at
+the top of `devnet/lib.sh`, and can be overridden from the environment (`start.sh` writes them into a temporary
+copy of the params file):
+
+```sh
+DORA=1 devnet/start.sh                                    # also start the dora block explorer
+EL_IMAGE=ethpandaops/nethermind:hegota-devnet-1 devnet/start.sh
+```
+
+Variables: `PACKAGE`, `PACKAGE_REF`, `ENCLAVE`, `EL_IMAGE`, `CL_TYPE`, `CL_IMAGE`, `GLOAS_FORK_EPOCH`,
+`HEZE_FORK_EPOCH`, `EIP8483_FORK_EPOCH`, `SECONDS_PER_SLOT`, `GENESIS_GENERATOR_IMAGE` (empty = package default),
+`WAIT_TIMEOUT`, `EL_SERVICE` and `PRIVATE_KEY`.
+
+### Updating the devnet tags
+
+The `hegota-devnet-0` tags may be replaced or removed. For a new devnet, read its spec on
+[notes.ethereum.org/@ethpandaops](https://notes.ethereum.org/@ethpandaops), then change the images and fork epochs in
+`devnet/lib.sh` and `devnet/network_params.yaml` (keep both in sync). If the package no longer starts, pick a newer
+`PACKAGE_REF` (commit or tag of the ethereum-package). The pinned commit is
+`77cbfbb3f2c6ea7642ef612b087f18673a956d68` (main on 2026-12-04).
+
+## Known issues
+
+Tested on 2026-12-10 with ethereum-package `77cbfbb`, Kurtosis 1.23.0 and the `hegota-devnet-0` images:
+
+- **The chain stalls at the fork.** Blocks are produced until the Bogota/Heze fork (about block 30, slot 32). Then
+  Nethermind (`v2.4.0-preview+97e06201`, "Align the EIP-8483 predeploy addresses with execution-specs", 2026-12-09)
+  rejects every block with `InvalidBlockException: PqValidatorRegistrationsEmpty: Contract is not deployed`. It
+  happened with genesis generator 6.2.11 and `:master` (2026-12-09), with and without `frames_enabled: true`. The
+  likely cause is a predeploy address mismatch between the Nethermind image and the genesis generator, which should be
+  fixed upstream with the hegota-devnet-0 launch (planned 2026-12-11). `start.sh` then fails at the fork wait with a
+  timeout. Check the logs with `kurtosis service logs safe-frame-devnet el-1-nethermind-teku`, and try newer images
+  or `GENESIS_GENERATOR_IMAGE`.
+- A single Teku node waits for peers forever, so `network_params.yaml` sets `--Xstartup-target-peer-count=0` (Teku
+  only). With another `CL_TYPE`, remove `cl_extra_params`.
+- The genesis only contains the EIP-8483 predeploys if `eip8483_fork_epoch` is scheduled (package commit
+  `247ce059`), so it is set to 1.
+- The package enables `frames_enabled` automatically when an image name contains `frame` or `bogota`. The
+  `hegota-devnet-0` tags contain neither, so the CL keeps the Heze fork.
+- The wait for the fork assumes one block per slot and the mainnet preset (32 slots per epoch).
+
+### Podman
+
+Kurtosis needs a Docker API. With Podman 4.9.3 (rootful, `DOCKER_HOST=unix:///run/podman/podman.sock`), the Kurtosis
+engine only starts after Podman's default network is renamed to `bridge` (`[network] default_network = "bridge"` in
+`containers.conf`, then restart `podman system service`), and creating the enclave still fails with `An error
+occurred while getting the reverse proxy enclave network IP address ... This is a bug in Kurtosis`. Use Docker.
+Podman 5.x was not tested.
+
+## Troubleshooting
+
+- `Cannot connect to the Docker daemon`: start Docker.
+- `enclave ... already exists`: run `devnet/stop.sh`.
+- Fork not reached within `WAIT_TIMEOUT` (900 s): see Known issues, then the EL and CL logs
+  (`kurtosis service logs safe-frame-devnet cl-1-teku-nethermind`).
+- Image pull errors: the tag no longer exists, see "Updating the devnet tags".
+- Docker Hub `429` rate limit: pre-pull the images, or pull `mirror.gcr.io/<image>` and `docker tag` it as `<image>`.
+- **Kurtosis cannot clone from GitHub** (`Error in cloning git repository`, for example behind an HTTPS proxy): run
+  `devnet/vendor-package.sh` to clone the package and its dependencies into `devnet/.vendor` and map them with
+  `replace:` entries, then `PACKAGE=devnet/.vendor/ethereum-package devnet/start.sh`.
+- Reset everything: `devnet/stop.sh && kurtosis clean -a`.

@@ -19,3 +19,5 @@ jobs:
         run: forge build --sizes
       - name: Test
         run: forge test -vvv
+      - name: Check Yul harness
+        run: script/check-harness.sh

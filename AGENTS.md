@@ -16,7 +16,9 @@ Implemented:
 
 - `foundry.toml`, `remappings.txt`: Foundry configuration (solc 0.8.30, evm `prague`).
 - `lib/`: git submodules `forge-std` and `safe-smart-account` (pinned to `v1.5.0`).
-- `test/`: forge tests.
+- `src/FrameSigner.yul`, `src/interfaces/IFrameSigner.sol`, `src/libraries/FrameConstants.sol`: the signer.
+- `test/`: forge tests, `test/yul/FrameSignerHarness.yul` (test double of the signer), `test/mocks/MockClaims.sol`.
+- `script/check-harness.sh`: checks that the harness differs from the signer only in the `hasClaim` block.
 - `docs/frame-transactions.md`: notes on the parts of EIP-8141 this project uses.
 - `devnet/`: Kurtosis scripts for a local network with frame transaction support (`docs/devnet.md`).
 - `epics/`: epic plans (one file per epic, removed in the epic's last phase).
@@ -24,8 +26,7 @@ Implemented:
 
 Planned (added by later phases of the epic):
 
-- `src/FrameSigner.yul`, `src/FrameSignerFactory.sol`, `src/interfaces/`, `src/libraries/FrameConstants.sol`
-- `test/yul/` (harness), `script/` (forge scripts, harness diff check)
+- `src/FrameSignerFactory.sol`, `script/` forge scripts
 - `client/`: TypeScript frame transaction client (Node 22, viem, vitest)
 
 ## Commands
@@ -38,6 +39,8 @@ forge build --sizes   # compile
 forge test -vvv       # run tests
 forge fmt             # format (CI runs `forge fmt --check`)
 ```
+
+`script/check-harness.sh` runs the harness check (CI runs it too).
 
 Devnet (needs Docker and Kurtosis, see `docs/devnet.md`): `devnet/start.sh`, `devnet/status.sh`, `devnet/stop.sh`.
 Client commands are planned (phase 5) and not available yet.
@@ -60,6 +63,9 @@ Foundry's EVM does not know `HASCLAIM`: executing `0xb4` halts. The plan is ther
 - Test a harness object (`test/yul/FrameSignerHarness.yul`) that is identical to the production Yul object except
   for the `hasClaim` function, which reads a claim set from a mock contract with `staticcall`. A CI script checks that
   the two files differ only inside the marked `hasClaim` block.
+- Forge compiles all Yul files with the same settings in one solc run, which solc rejects for more than one file. So
+  `foundry.toml` compiles the harness with `via_ir` (no effect on Yul) through `compilation_restrictions`. Tests read
+  `out/*.yul/FrameSigner.json` directly, because `vm.getCode` cannot parse the null ABI of Yul artifacts.
 - Check that the production bytecode contains `0xb4` where expected, and that it halts in revm.
 - Test the positive path against real `HASCLAIM` only on the devnet end to end.
 

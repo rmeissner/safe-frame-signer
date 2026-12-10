@@ -11,7 +11,7 @@ instruction. It works with an unmodified Safe v1.5.0.
 
 Under development, in phases described in [epics/2026_12_10_frame_signer.md](epics/2026_12_10_frame_signer.md). Done
 so far: the Foundry project, the local devnet, the `FrameSigner` contract and its factory with Safe integration tests,
-and the encoding part of a TypeScript client. Planned: the rest of the client and an end-to-end flow.
+and the TypeScript client. Planned: an end-to-end flow on the devnet.
 
 ## Quick start
 

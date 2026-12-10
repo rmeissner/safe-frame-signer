@@ -24,7 +24,7 @@ Implemented:
 - `script/check-harness.sh`: checks that the harness differs from the signer only in the `hasClaim` block.
 - `script/gen-creation-code.sh`: regenerates `src/generated/FrameSignerCode.sol` from the compiled signer.
 - `docs/frame-transactions.md`: notes on the parts of EIP-8141 this project uses.
-- `client/`: TypeScript frame transaction client (Node 22, viem, vitest); sending and Safe helpers follow.
+- `client/`: TypeScript frame transaction client (Node 22, viem, vitest).
 - `devnet/`: Kurtosis scripts for a local network with frame transaction support (`docs/devnet.md`).
 - `epics/`: epic plans (one file per epic, removed in the epic's last phase).
 - `.github/`: CI workflow, its action lockfile (`workflows/actions.lock`) and pull request template.
@@ -47,7 +47,7 @@ forge fmt             # format (CI runs `forge fmt --check`)
 `script/check-harness.sh` runs the harness check and `script/gen-creation-code.sh` regenerates the embedded creation
 code (run it after every change to `src/FrameSigner.yul`; CI fails if the checked-in file is stale).
 
-Client (`client/`, Node 22; encoding, hashing and proof frames so far):
+Client (`client/`, Node 22):
 
 ```sh
 cd client && npm ci

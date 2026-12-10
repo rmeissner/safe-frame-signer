@@ -17,8 +17,12 @@ Implemented:
 - `foundry.toml`, `remappings.txt`: Foundry configuration (solc 0.8.30, evm `prague`).
 - `lib/`: git submodules `forge-std` and `safe-smart-account` (pinned to `v1.5.0`).
 - `src/FrameSigner.yul`, `src/interfaces/IFrameSigner.sol`, `src/libraries/FrameConstants.sol`: the signer.
-- `test/`: forge tests, `test/yul/FrameSignerHarness.yul` (test double of the signer), `test/mocks/MockClaims.sol`.
+- `src/FrameSignerFactory.sol`: CREATE2 deployment of signers. `src/generated/FrameSignerCode.sol` embeds the Yul
+  creation code and is generated, do not edit it.
+- `test/`: forge tests (`SafeIntegration.t.sol` runs a Safe v1.5.0 with harness signers as owners),
+  `test/yul/FrameSignerHarness.yul` (test double of the signer), `test/mocks/MockClaims.sol`.
 - `script/check-harness.sh`: checks that the harness differs from the signer only in the `hasClaim` block.
+- `script/gen-creation-code.sh`: regenerates `src/generated/FrameSignerCode.sol` from the compiled signer.
 - `docs/frame-transactions.md`: notes on the parts of EIP-8141 this project uses.
 - `client/`: TypeScript frame transaction client (Node 22, viem, vitest); sending and Safe helpers follow.
 - `devnet/`: Kurtosis scripts for a local network with frame transaction support (`docs/devnet.md`).
@@ -27,7 +31,7 @@ Implemented:
 
 Planned (added by later phases of the epic):
 
-- `src/FrameSignerFactory.sol`, `script/` forge scripts
+- `script/` forge deployment scripts
 
 ## Commands
 
@@ -40,7 +44,8 @@ forge test -vvv       # run tests
 forge fmt             # format (CI runs `forge fmt --check`)
 ```
 
-`script/check-harness.sh` runs the harness check (CI runs it too).
+`script/check-harness.sh` runs the harness check and `script/gen-creation-code.sh` regenerates the embedded creation
+code (run it after every change to `src/FrameSigner.yul`; CI fails if the checked-in file is stale).
 
 Client (`client/`, Node 22; encoding, hashing and proof frames so far):
 

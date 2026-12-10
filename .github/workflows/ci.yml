@@ -36,6 +36,10 @@ jobs:
         run: forge test -vvv
       - name: Check Yul harness
         run: script/check-harness.sh
+      - name: Check generated creation code
+        run: |
+          script/gen-creation-code.sh
+          git diff --exit-code -- src/generated
 
   client:
     runs-on: ubuntu-latest

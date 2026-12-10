@@ -8,9 +8,20 @@ solc_version = "0.8.30"
 evm_version = "prague"
 optimizer = true
 optimizer_runs = 200
+# Forge compiles all Yul files of a solc configuration in one run, which solc only supports for a single file.
+# The harness therefore gets its own configuration (via_ir has no effect on Yul).
+additional_compiler_profiles = [{ name = "harness", via_ir = true }]
+compilation_restrictions = [{ paths = "test/yul/FrameSignerHarness.yul", via_ir = true }]
+
+# Tests read the Yul artifacts (vm.getCode cannot parse their null ABI).
+fs_permissions = [{ access = "read", path = "out" }]
 
 [fmt]
 line_length = 120
 tab_width = 4
 bracket_spacing = false
 int_types = "long"
+ignore = ["**/*.yul"]
+
+[lint]
+lint_on_build = false

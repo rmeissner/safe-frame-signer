@@ -14,7 +14,7 @@ additional_compiler_profiles = [{ name = "harness", via_ir = true }]
 compilation_restrictions = [{ paths = "test/yul/FrameSignerHarness.yul", via_ir = true }]
 
 # Tests read the Yul artifacts (vm.getCode cannot parse their null ABI).
-fs_permissions = [{ access = "read", path = "out" }]
+fs_permissions = [{ access = "read", path = "out" }, { access = "write", path = "deployments" }]
 
 [fmt]
 line_length = 120

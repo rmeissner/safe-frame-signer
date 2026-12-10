@@ -27,6 +27,7 @@ Implemented:
 - `client/`: TypeScript frame transaction client (Node 22, viem, vitest).
 - `script/DeployDevnet.s.sol`: deploys Safe v1.5.0 and the factory to the devnet (writes `deployments/devnet.json`).
 - `client/scripts/e2e.ts`: end-to-end run on the devnet (`npm run e2e` in `client/`, see `docs/devnet.md`).
+- `client/scripts/benchmark.ts`: gas benchmark against an ECDSA owner on the devnet (`npm run benchmark`, results in `docs/gas.md`).
 - `devnet/`: Kurtosis scripts for a local network with frame transaction support (`docs/devnet.md`).
 - `epics/`: epic plans (one file per epic, removed in the epic's last phase).
 - `.github/`: CI workflow, its action lockfile (`workflows/actions.lock`) and pull request template.

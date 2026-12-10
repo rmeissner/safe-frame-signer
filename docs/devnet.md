@@ -68,13 +68,13 @@ Expected output (addresses and hashes differ per run):
 FrameSigner 0xbd04...8B6F (key 0x2882...2980), Safe 0x8440...F387f funded with 2 ETH
 
 [positive] frames: PROOF, PROOF, VERIFY, SENDER
-[positive] tx 0x7dfb...24b7: status success, gas used 371001
-[positive] frame receipts: ok/10000 gas, ok/10000 gas, ok/100 gas, ok/330809 gas
+[positive] tx 0x7dfb...24b7: status success, gas used 357189
+[positive] frame receipts: ok/3100 gas, ok/3100 gas, ok/100 gas, ok/330809 gas
 [positive] OK: Safe nonce 0 -> 1, recipient +0.5 ETH
 
 [negative] frames: PROOF, VERIFY, SENDER
-[negative] tx 0xdd69...6633: status reverted, gas used 57967
-[negative] frame receipts: ok/10000 gas, ok/100 gas, reverted/30170 gas
+[negative] tx 0xdd69...6633: status reverted, gas used 54705
+[negative] frame receipts: ok/3100 gas, ok/100 gas, reverted/30170 gas
 [negative] OK: included, SENDER frame reverted (GS024), Safe nonce and balances unchanged
 ```
 
@@ -91,6 +91,10 @@ Notes:
 - The node's public mempool policy rejected a frame transaction with `maxFeePerGas` 1 gwei and
   `maxPriorityFeePerGas` 1 million wei (`validation prefix execution failed`, nothing else wrong in the frames). It
   accepts 10 gwei and 1 gwei, which the script uses. The exact rule (probably a minimum priority fee) was not checked.
+- Shortly after the devnet starts, the same error (`validation prefix execution failed`) can also reject valid frame
+  transactions with a SENDER frame. Sending the same transaction again a little later succeeds. The cause is unknown.
+- A proof frame is charged its full execution gas limit. The client sets it to exactly what a `SECP256K1_VERIFIER`
+  proof frame needs, 3100 (see [frame-transactions.md](frame-transactions.md#protocol-verifiers)).
 
 ## Configuration
 

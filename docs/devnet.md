@@ -2,8 +2,8 @@
 
 A private network with [EIP-8141](https://eips.ethereum.org/EIPS/eip-8141) frame transactions, run with
 [Kurtosis](https://docs.kurtosis.com/) and the [ethpandaops/ethereum-package](https://github.com/ethpandaops/ethereum-package).
-It follows the [hegota-devnet-0 spec](https://notes.ethereum.org/@ethpandaops/hegota-devnet-0): one Nethermind
-(`ethpandaops/nethermind:hegota-devnet-0`) and one Teku (`ethpandaops/teku:hegota-devnet-0`) node,
+It follows the [hegota-devnet-0 spec](https://notes.ethereum.org/@ethpandaops/hegota-devnet-0): one reth
+(`ethpandaops/reth:hegota-devnet-0`) and one Teku (`ethpandaops/teku:hegota-devnet-0`) node,
 `gloas_fork_epoch: 0` and `heze_fork_epoch: 1`. The spec uses Lighthouse, but `ethpandaops/lighthouse:hegota-devnet-0`
 is not published (Teku, Lodestar and Prysm have the tag). The EL activates Bogota (frame transactions) at the Heze
 epoch, so the chain supports frames from slot 32 (192 s with the 6 s slots used here).
@@ -29,7 +29,7 @@ devnet/stop.sh     # remove the enclave and devnet/.env
 
 | Variable      | Value |
 |---------------|-------|
-| `RPC_URL`     | Host URL of the Nethermind JSON-RPC (port chosen by Kurtosis, so it changes with every start) |
+| `RPC_URL`     | Host URL of the execution client JSON-RPC (port chosen by Kurtosis, so it changes with every start) |
 | `CHAIN_ID`    | Chain id from `eth_chainId` |
 | `PRIVATE_KEY` | First prefunded account (`0x8943545177806ED17B9F23F0a21ee5948eCaa776`) of the package's [default prefunded accounts](https://github.com/ethpandaops/ethereum-package/blob/main/src/prelaunch_data_generator/genesis_constants/genesis_constants.star). It is public, use it on the devnet only |
 
@@ -41,11 +41,14 @@ copy of the params file):
 
 ```sh
 DORA=1 devnet/start.sh                                    # also start the dora block explorer
-EL_IMAGE=ethpandaops/nethermind:hegota-devnet-1 devnet/start.sh
+EL_TYPE=besu devnet/start.sh                              # another execution client
+EL_IMAGE=ethpandaops/reth:hegota-devnet-1 devnet/start.sh
 ```
 
-Variables: `PACKAGE`, `PACKAGE_REF`, `ENCLAVE`, `EL_IMAGE`, `CL_TYPE`, `CL_IMAGE`, `GLOAS_FORK_EPOCH`,
-`HEZE_FORK_EPOCH`, `EIP8483_FORK_EPOCH`, `SECONDS_PER_SLOT`, `GENESIS_GENERATOR_IMAGE` (empty = package default),
+Variables: `PACKAGE`, `PACKAGE_REF`, `ENCLAVE`, `EL_TYPE` (`reth`; `ethpandaops/<client>:hegota-devnet-0` also
+exists for `nethermind`, `besu`, `erigon` and `ethrex`), `EL_IMAGE`, `CL_TYPE`, `CL_IMAGE`, `GLOAS_FORK_EPOCH`,
+`HEZE_FORK_EPOCH`, `EIP8483_FORK_EPOCH`, `SECONDS_PER_SLOT`, `GENESIS_GENERATOR_IMAGE` (6.2.12; empty = package
+default), `PRELOADED_CONTRACTS` (`devnet/preloaded-contracts.json`; empty = none),
 `WAIT_TIMEOUT`, `EL_SERVICE` and `PRIVATE_KEY`.
 
 ### Updating the devnet tags
@@ -58,16 +61,21 @@ The `hegota-devnet-0` tags may be replaced or removed. For a new devnet, read it
 
 ## Known issues
 
-Tested on 2026-12-10 with ethereum-package `77cbfbb`, Kurtosis 1.23.0 and the `hegota-devnet-0` images:
+Tested on 2026-12-10 with ethereum-package `77cbfbb`, Kurtosis 1.23.0, genesis generator 6.2.12 and the
+`hegota-devnet-0` images (reth passes the fork and includes frame transactions):
 
-- **The chain stalls at the fork.** Blocks are produced until the Bogota/Heze fork (about block 30, slot 32). Then
-  Nethermind (`v2.4.0-preview+97e06201`, "Align the EIP-8483 predeploy addresses with execution-specs", 2026-12-09)
-  rejects every block with `InvalidBlockException: PqValidatorRegistrationsEmpty: Contract is not deployed`. It
-  happened with genesis generator 6.2.11 and `:master` (2026-12-09), with and without `frames_enabled: true`. The
-  likely cause is a predeploy address mismatch between the Nethermind image and the genesis generator, which should be
-  fixed upstream with the hegota-devnet-0 launch (planned 2026-12-11). `start.sh` then fails at the fork wait with a
-  timeout. Check the logs with `kurtosis service logs safe-frame-devnet el-1-nethermind-teku`, and try newer images
-  or `GENESIS_GENERATOR_IMAGE`.
+- **Genesis patch for EIP-8483.** The `hegota-devnet-0` clients (Nethermind `v2.4.0-preview+97e06201`, reth
+  `hegota-devnet-0` of 2026-12-10) expect the EIP-8483 validator PQ registration contract at
+  `0x00001d5A7FefeD30F9D0C889bC8C7936b6a96258`. Genesis generator 6.2.12 puts it at
+  `0x0000A087e18201ADFAb5f03b33Cb571F7E158344` (the builder contract `0x00001d22…ee20` matches). Without the
+  contract the chain stalls at the fork (`PQ registration contract ... has no code` in reth,
+  `PqValidatorRegistrationsEmpty: Contract is not deployed` in Nethermind). `devnet/preloaded-contracts.json` adds
+  the generator's validator contract (code and storage from its `system-contracts.yaml`) at the client address, and
+  `start.sh` passes it as `additional_preloaded_contracts`. This only affects the CL-facing PQ registration requests,
+  not frame transactions. Once client and generator agree, set `PRELOADED_CONTRACTS=` (empty) and remove the file.
+- **Nethermind still stalls at the fork** with the patch (`PqValidatorRegistrationsEmpty`): it expects the
+  validator contract at yet another address, which is not visible in its binaries. That is why `EL_TYPE` defaults to
+  reth. besu, erigon and ethrex are untested.
 - A single Teku node waits for peers forever, so `network_params.yaml` sets `--Xstartup-target-peer-count=0` (Teku
   only). With another `CL_TYPE`, remove `cl_extra_params`.
 - The genesis only contains the EIP-8483 predeploys if `eip8483_fork_epoch` is scheduled (package commit
@@ -89,7 +97,7 @@ Podman 5.x was not tested.
 - `Cannot connect to the Docker daemon`: start Docker.
 - `enclave ... already exists`: run `devnet/stop.sh`.
 - Fork not reached within `WAIT_TIMEOUT` (900 s): see Known issues, then the EL and CL logs
-  (`kurtosis service logs safe-frame-devnet cl-1-teku-nethermind`).
+  (`kurtosis service logs safe-frame-devnet cl-1-teku-reth`).
 - Image pull errors: the tag no longer exists, see "Updating the devnet tags".
 - Docker Hub `429` rate limit: pre-pull the images, or pull `mirror.gcr.io/<image>` and `docker tag` it as `<image>`.
 - **Kurtosis cannot clone from GitHub** (`Error in cloning git repository`, for example behind an HTTPS proxy): run

@@ -11,18 +11,22 @@ PACKAGE_REF="${PACKAGE_REF:-77cbfbb3f2c6ea7642ef612b087f18673a956d68}"
 PACKAGE="${PACKAGE:-github.com/ethpandaops/ethereum-package}"
 ENCLAVE="${ENCLAVE:-safe-frame-devnet}"
 # Image tags (hegota-devnet-0 may be replaced by a later devnet tag).
-EL_IMAGE="${EL_IMAGE:-ethpandaops/nethermind:hegota-devnet-0}"
+EL_TYPE="${EL_TYPE:-reth}" # also published: nethermind, besu, erigon, ethrex (not geth); see docs/devnet.md
+EL_IMAGE="${EL_IMAGE:-ethpandaops/$EL_TYPE:hegota-devnet-0}"
 CL_TYPE="${CL_TYPE:-teku}" # ethpandaops/lighthouse:hegota-devnet-0 does not exist
 CL_IMAGE="${CL_IMAGE:-ethpandaops/teku:hegota-devnet-0}"
 GLOAS_FORK_EPOCH="${GLOAS_FORK_EPOCH:-0}"
 HEZE_FORK_EPOCH="${HEZE_FORK_EPOCH:-1}"
 EIP8483_FORK_EPOCH="${EIP8483_FORK_EPOCH:-1}"
-GENESIS_GENERATOR_IMAGE="${GENESIS_GENERATOR_IMAGE:-}" # empty = package default
+GENESIS_GENERATOR_IMAGE="${GENESIS_GENERATOR_IMAGE-ethpandaops/ethereum-genesis-generator:6.2.12}" # empty = package default
+# Contracts added to the genesis alloc (JSON object: address -> {balance, nonce, code, storage}). Empty = none.
+# See docs/devnet.md, "Genesis patch".
+PRELOADED_CONTRACTS="${PRELOADED_CONTRACTS-$DEVNET_DIR/preloaded-contracts.json}"
 SECONDS_PER_SLOT="${SECONDS_PER_SLOT:-6}"
 SLOTS_PER_EPOCH="${SLOTS_PER_EPOCH:-32}" # mainnet preset
 DORA="${DORA:-0}"                        # 1 adds the dora block explorer
 WAIT_TIMEOUT="${WAIT_TIMEOUT:-900}"      # seconds to wait for the RPC and for the fork
-EL_SERVICE="${EL_SERVICE:-el-1-nethermind-${CL_TYPE}}"
+EL_SERVICE="${EL_SERVICE:-el-1-${EL_TYPE}-${CL_TYPE}}"
 # First prefunded account of the package (m/44'/60'/0'/0/0 of its default mnemonic), see
 # src/prelaunch_data_generator/genesis_constants/genesis_constants.star in the package.
 # Public test key, never use it on a real network.

@@ -1,11 +1,11 @@
-# Private network for the Safe frame signer: one Nethermind + Teku node with EIP-8141 frame transactions.
+# Private network for the Safe frame signer: one reth + Teku node with EIP-8141 frame transactions.
 # Values follow the hegota-devnet-0 spec: https://notes.ethereum.org/@ethpandaops/hegota-devnet-0
 # (the spec uses Lighthouse, but ethpandaops/lighthouse:hegota-devnet-0 is not published).
 # Passed to ethpandaops/ethereum-package by devnet/start.sh. start.sh rewrites the image tags, CL type, slot time
 # and fork epochs from its variables (see devnet/lib.sh) in a temporary copy, so keep one `key: value` per line.
 participants:
-  - el_type: nethermind
-    el_image: ethpandaops/nethermind:hegota-devnet-0
+  - el_type: reth
+    el_image: ethpandaops/reth:hegota-devnet-0
     cl_type: teku
     cl_image: ethpandaops/teku:hegota-devnet-0
     # Teku-specific: a single node otherwise waits for peers forever and produces no blocks.

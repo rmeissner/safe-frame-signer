@@ -1,0 +1,2 @@
+forge-std/=lib/forge-std/src/
+@safe-global/safe-smart-account/=lib/safe-smart-account/

@@ -1,1 +1,37 @@
-# safe-frame-signer
+# Safe Frame Signer
+
+A [Safe](https://github.com/safe-fndn/safe-smart-account) owner that does no signature verification in EVM code.
+
+A signature over the Safe transaction hash sits in a proof frame of an [EIP-8141](https://eips.ethereum.org/EIPS/eip-8141)
+frame transaction, where the protocol verifies it. The owner contract, `FrameSigner`, is an ERC-1271 signer that only
+checks whether the transaction proves the claim `(verifier, key, safeTxHash)`, using the `HASCLAIM` (`0xb4`)
+instruction. It works with an unmodified Safe v1.5.0.
+
+## Status
+
+Under development, in phases described in [epics/2026_12_10_frame_signer.md](epics/2026_12_10_frame_signer.md). Done
+so far: the Foundry project. Planned: the `FrameSigner` contract and factory, a local devnet, a TypeScript client and
+an end-to-end flow.
+
+## Quick start
+
+Requires [Foundry](https://book.getfoundry.sh/).
+
+```sh
+git clone --recurse-submodules https://github.com/rmeissner/safe-frame-signer
+cd safe-frame-signer
+forge build
+forge test
+```
+
+A devnet quick start will be added with the devnet phase.
+
+## Documentation
+
+- [Frame transaction notes](docs/frame-transactions.md)
+- [AGENTS.md](AGENTS.md): layout, commands and conventions
+- [EIP-8141](https://eips.ethereum.org/EIPS/eip-8141)
+
+## License
+
+See [LICENSE](LICENSE).

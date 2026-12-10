@@ -24,6 +24,7 @@ if [ "$DORA" = "1" ]; then services="[dora]"; fi
 args="$(mktemp)"
 trap 'rm -f "$args"' EXIT
 sed -E \
+  -e "s#(el_type:).*#\1 $EL_TYPE#" \
   -e "s#(el_image:).*#\1 $EL_IMAGE#" \
   -e "s#(cl_type:).*#\1 $CL_TYPE#" \
   -e "s#(cl_image:).*#\1 $CL_IMAGE#" \
@@ -33,6 +34,12 @@ sed -E \
   -e "s#(eip8483_fork_epoch:).*#\1 $EIP8483_FORK_EPOCH#" \
   -e "s#^(additional_services:).*#\1 $services#" \
   "$DEVNET_DIR/network_params.yaml" >"$args"
+if [ -n "$PRELOADED_CONTRACTS" ]; then
+  contracts="$(jq -c . "$PRELOADED_CONTRACTS")"
+  tmp="$(mktemp)"
+  awk -v line="  additional_preloaded_contracts: '$contracts'" '{ print } /^network_params:/ { print line }' "$args" >"$tmp"
+  mv "$tmp" "$args"
+fi
 if [ -n "$GENESIS_GENERATOR_IMAGE" ] && ! grep -q '^ethereum_genesis_generator_params:' "$args"; then
   printf 'ethereum_genesis_generator_params:\n  image: %s\n' "$GENESIS_GENERATOR_IMAGE" >>"$args"
 fi

@@ -24,11 +24,20 @@ forge build
 forge test
 ```
 
-A devnet quick start will be added with the devnet phase.
+Local devnet with frame transaction support (needs Docker and [Kurtosis](https://docs.kurtosis.com/install/)):
+
+```sh
+devnet/start.sh   # writes devnet/.env with RPC_URL, CHAIN_ID and a prefunded PRIVATE_KEY
+devnet/status.sh
+devnet/stop.sh
+```
+
+See [docs/devnet.md](docs/devnet.md).
 
 ## Documentation
 
 - [Frame transaction notes](docs/frame-transactions.md)
+- [Local devnet](docs/devnet.md)
 - [AGENTS.md](AGENTS.md): layout, commands and conventions
 - [EIP-8141](https://eips.ethereum.org/EIPS/eip-8141)
 

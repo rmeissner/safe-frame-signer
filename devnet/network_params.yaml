@@ -1,0 +1,23 @@
+# Private network for the Safe frame signer: one Nethermind + Teku node with EIP-8141 frame transactions.
+# Values follow the hegota-devnet-0 spec: https://notes.ethereum.org/@ethpandaops/hegota-devnet-0
+# (the spec uses Lighthouse, but ethpandaops/lighthouse:hegota-devnet-0 is not published).
+# Passed to ethpandaops/ethereum-package by devnet/start.sh. start.sh rewrites the image tags, CL type, slot time
+# and fork epochs from its variables (see devnet/lib.sh) in a temporary copy, so keep one `key: value` per line.
+participants:
+  - el_type: nethermind
+    el_image: ethpandaops/nethermind:hegota-devnet-0
+    cl_type: teku
+    cl_image: ethpandaops/teku:hegota-devnet-0
+    # Teku-specific: a single node otherwise waits for peers forever and produces no blocks.
+    cl_extra_params: ["--Xstartup-target-peer-count=0"]
+    count: 1
+network_params:
+  # Short slots keep the wait for the fork short: epoch 1 = slot 32 = 192 s.
+  seconds_per_slot: 6
+  gloas_fork_epoch: 0
+  # The EL activates Bogota (frame transactions) at the Heze epoch.
+  heze_fork_epoch: 1
+  # Heze includes EIP-8483. The genesis only contains its PQ registration predeploys if this is scheduled.
+  eip8483_fork_epoch: 1
+# No additional services by default. DORA=1 makes start.sh add the dora block explorer.
+additional_services: []

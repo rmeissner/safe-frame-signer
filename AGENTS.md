@@ -18,6 +18,7 @@ Implemented:
 - `lib/`: git submodules `forge-std` and `safe-smart-account` (pinned to `v1.5.0`).
 - `test/`: forge tests.
 - `docs/frame-transactions.md`: notes on the parts of EIP-8141 this project uses.
+- `devnet/`: Kurtosis scripts for a local network with frame transaction support (`docs/devnet.md`).
 - `epics/`: epic plans (one file per epic, removed in the epic's last phase).
 - `.github/`: CI workflow and pull request template.
 
@@ -26,7 +27,6 @@ Planned (added by later phases of the epic):
 - `src/FrameSigner.yul`, `src/FrameSignerFactory.sol`, `src/interfaces/`, `src/libraries/FrameConstants.sol`
 - `test/yul/` (harness), `script/` (forge scripts, harness diff check)
 - `client/`: TypeScript frame transaction client (Node 22, viem, vitest)
-- `devnet/`: Kurtosis scripts for a local network with frame transaction support
 
 ## Commands
 
@@ -39,7 +39,8 @@ forge test -vvv       # run tests
 forge fmt             # format (CI runs `forge fmt --check`)
 ```
 
-Devnet and client commands are planned (phases 2 and 5) and not available yet.
+Devnet (needs Docker and Kurtosis, see `docs/devnet.md`): `devnet/start.sh`, `devnet/status.sh`, `devnet/stop.sh`.
+Client commands are planned (phase 5) and not available yet.
 
 ## Conventions
 

@@ -11,7 +11,7 @@ instruction. It works with an unmodified Safe v1.5.0.
 
 Under development, in phases described in [epics/2026_12_10_frame_signer.md](epics/2026_12_10_frame_signer.md). Done
 so far: the Foundry project, the local devnet, the `FrameSigner` contract and its factory with Safe integration tests,
-and the TypeScript client. Planned: an end-to-end flow on the devnet.
+the TypeScript client and an end-to-end flow on the devnet.
 
 ## Quick start
 
@@ -30,6 +30,15 @@ Local devnet with frame transaction support (needs Docker and [Kurtosis](https:/
 devnet/start.sh   # writes devnet/.env with RPC_URL, CHAIN_ID and a prefunded PRIVATE_KEY
 devnet/status.sh
 devnet/stop.sh
+```
+
+Deploy Safe and the factory to the devnet and run the end-to-end flow (a Safe transaction authorized only by a proof
+frame):
+
+```sh
+. devnet/.env && forge script script/DeployDevnet.s.sol --rpc-url $RPC_URL --private-key $PRIVATE_KEY \
+  --broadcast --slow --gas-estimate-multiplier 1000
+cd client && npm ci && npm run e2e
 ```
 
 See [docs/devnet.md](docs/devnet.md).

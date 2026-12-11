@@ -33,6 +33,65 @@ devnet/stop.sh     # remove the enclave and devnet/.env
 | `CHAIN_ID`    | Chain id from `eth_chainId` |
 | `PRIVATE_KEY` | First prefunded account (`0x8943545177806ED17B9F23F0a21ee5948eCaa776`) of the package's [default prefunded accounts](https://github.com/ethpandaops/ethereum-package/blob/main/src/prelaunch_data_generator/genesis_constants/genesis_constants.star). It is public, use it on the devnet only |
 
+## End-to-end walk-through
+
+Safe v1.5.0 and a `FrameSigner` as its only owner, with a transaction authorized by a proof frame only.
+
+```sh
+devnet/start.sh                                  # 1. start the devnet, wait for the fork, writes devnet/.env
+. devnet/.env                                    # 2. RPC_URL, CHAIN_ID, PRIVATE_KEY
+forge script script/DeployDevnet.s.sol --rpc-url $RPC_URL --private-key $PRIVATE_KEY \
+  --broadcast --slow --gas-estimate-multiplier 1000   # 3. deploy, writes deployments/devnet.json (git-ignored)
+cd client && npm ci && npm run e2e               # 4. run the flow
+```
+
+Step 3 deploys the Safe singleton, `SafeProxyFactory`, `CompatibilityFallbackHandler` and `FrameSignerFactory`.
+`--gas-estimate-multiplier 1000` is needed because forge's local estimate does not include state gas (EIP-8037): the
+Safe singleton deployment uses about 18.5M gas on the devnet, and with the default the transaction runs out of gas
+(and forge reports `Transaction Failure`). The addresses depend on the deployer's nonce, so deploy again after a
+failed run, and `deployments/devnet.json` is written even if a broadcast fails.
+
+`client/scripts/e2e.ts` reads `RPC_URL`, `CHAIN_ID` and `PRIVATE_KEY` from the environment or `devnet/.env`, and
+the addresses from `deployments/devnet.json`. It then:
+
+1. creates a random secp256k1 key, deploys the `FrameSigner` for it with `FrameSignerFactory`, creates a Safe with
+   the signer as only owner (threshold 1) and funds it with 2 ETH;
+2. sends a frame transaction from the prefunded account (the relayer) with the frames PROOF (owner over the Safe
+   transaction hash), PROOF (relayer over the canonical signature hash), VERIFY (flags `0x3`) and SENDER (Safe
+   `execTransaction`, 0.5 ETH to a random recipient), and checks the receipt, the Safe's `ExecutionSuccess` event,
+   the Safe nonce and the balances;
+3. sends the same kind of transaction without the owner's proof frame.
+
+Expected output (addresses and hashes differ per run):
+
+```
+FrameSigner 0xbd04...8B6F (key 0x2882...2980), Safe 0x8440...F387f funded with 2 ETH
+
+[positive] frames: PROOF, PROOF, VERIFY, SENDER
+[positive] tx 0x7dfb...24b7: status success, gas used 371001
+[positive] frame receipts: ok/10000 gas, ok/10000 gas, ok/100 gas, ok/330809 gas
+[positive] OK: Safe nonce 0 -> 1, recipient +0.5 ETH
+
+[negative] frames: PROOF, VERIFY, SENDER
+[negative] tx 0xdd69...6633: status reverted, gas used 57967
+[negative] frame receipts: ok/10000 gas, ok/100 gas, reverted/30170 gas
+[negative] OK: included, SENDER frame reverted (GS024), Safe nonce and balances unchanged
+```
+
+Without the owner's proof frame the node still accepts and includes the transaction (the relayer's own frames are
+valid and it pays for the gas). `HASCLAIM` returns 0 in the SENDER frame, the `FrameSigner` answers `0xffffffff`,
+and the Safe reverts with `GS024`, so the receipt status is `0x0` with the last frame reverted. This can be checked
+with `debug_traceTransaction` (`callTracer`), which reth supports.
+
+Notes:
+
+- Gas: deployments and `execTransaction` need generous limits because the devnet charges state gas separately
+  (EIP-8037). The script sets 30M for the contract transactions and `gasLimit` 500k / `stateGasLimit` 1M for the
+  SENDER frame. Unused gas is not charged.
+- The node's public mempool policy rejected a frame transaction with `maxFeePerGas` 1 gwei and
+  `maxPriorityFeePerGas` 1 million wei (`validation prefix execution failed`, nothing else wrong in the frames). It
+  accepts 10 gwei and 1 gwei, which the script uses. The exact rule (probably a minimum priority fee) was not checked.
+
 ## Configuration
 
 `devnet/network_params.yaml` is the ethereum-package args file. The settings that change often are variables at

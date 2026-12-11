@@ -25,6 +25,8 @@ Implemented:
 - `script/gen-creation-code.sh`: regenerates `src/generated/FrameSignerCode.sol` from the compiled signer.
 - `docs/frame-transactions.md`: notes on the parts of EIP-8141 this project uses.
 - `client/`: TypeScript frame transaction client (Node 22, viem, vitest).
+- `script/DeployDevnet.s.sol`: deploys Safe v1.5.0 and the factory to the devnet (writes `deployments/devnet.json`).
+- `client/scripts/e2e.ts`: end-to-end run on the devnet (`npm run e2e` in `client/`, see `docs/devnet.md`).
 - `devnet/`: Kurtosis scripts for a local network with frame transaction support (`docs/devnet.md`).
 - `epics/`: epic plans (one file per epic, removed in the epic's last phase).
 - `.github/`: CI workflow, its action lockfile (`workflows/actions.lock`) and pull request template.
@@ -54,7 +56,8 @@ cd client && npm ci
 npm run lint && npm run typecheck && npm test
 ```
 
-Devnet (needs Docker and Kurtosis, see `docs/devnet.md`): `devnet/start.sh`, `devnet/status.sh`, `devnet/stop.sh`.
+Devnet (needs Docker and Kurtosis, see `docs/devnet.md`): `devnet/start.sh`, `devnet/status.sh`, `devnet/stop.sh`. End to end: deploy with `script/DeployDevnet.s.sol`, then
+`npm run e2e` in `client/` (the walk-through is in `docs/devnet.md`, the e2e run is not part of CI).
 
 ## Conventions
 

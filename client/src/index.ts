@@ -4,3 +4,4 @@ export * from "./hash.js";
 export * from "./proof.js";
 export * from "./send.js";
 export * from "./safe.js";
+export * from "./leanSphincs.js";

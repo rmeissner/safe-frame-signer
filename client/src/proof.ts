@@ -1,6 +1,6 @@
-import { type Address, type Hex, concatHex, pad, toHex } from "viem";
+import { type Address, type Hex, concatHex, keccak256, pad, size, toHex } from "viem";
 import { privateKeyToAddress, sign } from "viem/accounts";
-import { FrameMode, SECP256K1_VERIFIER, type Frame, type FrameTx } from "./frameTx.js";
+import { FrameMode, LEANSPHINCS_VERIFIER, SECP256K1_VERIFIER, type Frame, type FrameTx } from "./frameTx.js";
 import { computeSigHash } from "./hash.js";
 
 const ZERO32: Hex = pad("0x", { size: 32 });
@@ -52,4 +52,43 @@ export async function signCanonicalProof(tx: FrameTx, index: number, privateKey:
   const proof = await signSecp256k1Proof(privateKey, computeSigHash(tx));
   const data = concatHex([`0x${frame.data.slice(2, 130)}`, proof]);
   return { ...tx, frames: tx.frames.map((f, i) => (i === index ? { ...f, data } : f)) };
+}
+
+export const LEANSPHINCS_PUBLIC_KEY_LENGTH = 36;
+export const LEANSPHINCS_SIGNATURE_LENGTH = 5_646;
+
+/**
+ * Execution gas limit of a `LEANSPHINCS_VERIFIER` proof frame: the verifier's cost on the devnet (21200) plus the warm
+ * access to the verifier address (100). Measured on the devnet: 21299 is rejected, 21300 is accepted.
+ */
+export const LEANSPHINCS_PROOF_GAS_LIMIT = 21_300n;
+
+/** Claim key of a leanSPHINCS public key (devnet format): `keccak256(pk)`. */
+export function leanSphincsKey(pk: Hex): Hex {
+  if (size(pk) !== LEANSPHINCS_PUBLIC_KEY_LENGTH) throw new Error("invalid leanSPHINCS public key length");
+  return keccak256(pk);
+}
+
+/** The 36-byte message the devnet verifier checks for a 32-byte frame `msg`: `msg ‖ 0x00000000`. */
+export function leanSphincsMessage(msg: Hex): Hex {
+  if (size(msg) !== 32) throw new Error("invalid msg length");
+  return concatHex([msg, "0x00000000"]);
+}
+
+/**
+ * Proof frame for the leanSPHINCS public key `pk` over `msg` (zero stands for the canonical signature hash).
+ * Frame data: `keccak256(pk) ‖ msg ‖ pk ‖ sig`.
+ */
+export function leanSphincsProofFrame(pk: Hex, sig: Hex, msg: Hex = ZERO32): Frame {
+  if (size(sig) !== LEANSPHINCS_SIGNATURE_LENGTH) throw new Error("invalid leanSPHINCS signature length");
+  if (size(msg) !== 32) throw new Error("invalid msg length");
+  return {
+    mode: FrameMode.PROOF,
+    flags: 0,
+    target: LEANSPHINCS_VERIFIER,
+    gasLimit: LEANSPHINCS_PROOF_GAS_LIMIT,
+    stateGasLimit: 0n,
+    value: 0n,
+    data: concatHex([leanSphincsKey(pk), msg, pk, sig]),
+  };
 }

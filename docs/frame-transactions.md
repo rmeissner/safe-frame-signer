@@ -38,7 +38,7 @@ devnet assignments.
 |------------------------|----------|--------------------|----------------------------------------------|
 | `SECP256K1_VERIFIER`   | `0x81a1` | signer address     | `v (1 byte) ‖ r (32) ‖ s (32)`               |
 | `P256_VERIFIER`        | `0x81a2` | public key address | `r ‖ s ‖ qx ‖ qy` (32 bytes each)            |
-| `LEANSPHINCS_VERIFIER` | `0x81a3` | public key `pk`    | signature (7740 bytes)                       |
+| `LEANSPHINCS_VERIFIER` | `0x81a3` | see below          | see below (devnet format differs from the EIP) |
 
 For `SECP256K1_VERIFIER`, `v` is the recovery id in `{0, 1}`, `s` must be low (EIP-2), and the signature is over the
 raw 32-byte `msg`, with no EIP-191 prefix. The P-256 key address is `keccak256(qx ‖ qy)[12:]`. Execution gas costs are
@@ -48,3 +48,27 @@ A proof frame is charged its full execution gas limit, whatever the verifier use
 top of the verifier's cost, the frame pays the warm access to the verifier address (100). On the devnet a
 `SECP256K1_VERIFIER` proof frame with limit 3099 is rejected, and one with 3100 is accepted and charged 3100. The
 client uses `SECP256K1_PROOF_GAS_LIMIT = 3100`.
+
+## leanSPHINCS on the devnet
+
+The EIP text describes a 32-byte public key and a 7740-byte signature (leanVM `lean_sphincs` crate, gas 13200). The
+devnet (reth `hegota-devnet-0`) does not accept those. It implements the parameter set of
+[ethereum/lean-sphincs](https://github.com/ethereum/lean-sphincs) (`leanSPHINCS:n18:h5.5.18:k16a10w16v36T340`), and the
+client follows the devnet:
+
+- public key `pk`: 36 bytes, carried in the proof
+- claim `key`: `keccak256(pk)`
+- signature: 5646 bytes
+- signed message: 36 bytes, `msg ‖ 0x00000000` for the 32-byte frame `msg`
+- proof frame data: `keccak256(pk) (32) ‖ msg (32) ‖ pk (36) ‖ sig (5646)`, 5746 bytes
+- verifier gas 21200, measured; the proof frame gas limit is 21300 including the warm access (21299 is rejected). The
+  client uses `LEANSPHINCS_PROOF_GAS_LIMIT = 21300`.
+
+Sources: the lengths, the order and the claim key are documented in the `alloy-eip8141` crate that reth builds with
+(`github.com/Rimeeeeee/eips`, rev `9e16adc8`; `LEANSPHINCS_PUBLIC_KEY_LENGTH`, `LEANSPHINCS_SIGNATURE_LENGTH`,
+`ProofClaim.key`). The message mapping and the gas cost are measured on the devnet only, not specified: signatures over
+`0x00000000 ‖ msg` are rejected, signatures over `msg ‖ 0x00000000` are accepted.
+
+Keys and signatures come from `@kevaundray/lean-pq` `0.23.0-beta.3` (a beta; the stable 0.22.0 still has the EIP's
+parameters). The test vector `client/test/vectors/leansphincs.json` was produced by the Python reference and its
+signature was accepted on the devnet.

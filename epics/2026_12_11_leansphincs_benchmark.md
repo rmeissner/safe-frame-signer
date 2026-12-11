@@ -21,13 +21,13 @@ deployed here: its gas is quoted from that repository's `evm/gas.json`.
 
 Steps (one PR each, stacked):
 
-1. **Proof frame encoding**: `leanSphincsProofFrame` and constants in the client. Unit tests use a fixed test vector.
-2. **Signer bridge**: run the pinned Python reference signer `sphincs.py` from TypeScript to create keys and signatures.
-3. **End-to-end flow**: a Safe owned by a leanSPHINCS `FrameSigner` executes a transfer on the devnet, with negative
+1. **Proof frames and signing**: `leanSphincsProofFrame`, constants and a signer based on
+   `@kevaundray/lean-pq` in the client. Unit tests check it against a test vector from the Python reference.
+2. **End-to-end flow**: a Safe owned by a leanSPHINCS `FrameSigner` executes a transfer on the devnet, with negative
    cases.
-4. **Benchmark**: variant D (leanSPHINCS `FrameSigner`) in `client/scripts/benchmark.ts` and `docs/gas.md`, with the
+3. **Benchmark**: variant D (leanSPHINCS `FrameSigner`) in `client/scripts/benchmark.ts` and `docs/gas.md`, with the
    `LeanSphincs.sol` numbers quoted.
-5. **Cleanup**: remove this epic file.
+4. **Cleanup**: remove this epic file.
 
 ---
 
@@ -65,45 +65,38 @@ The signature signs `msg ‖ 0x00000000`. When `msg` is zero, it is the canonica
   - the public key is "carried before the signature in the proof"
   - `ProofClaim.key` "For leanSPHINCS this is `keccak256(public_key)`"
 - The 32 → 36 byte message mapping and the gas cost were only measured on the devnet; see "Open Questions".
-- Signatures from the leanVM crate (7740 bytes) are rejected by the devnet at any gas limit.
+- Signatures from the leanVM crate at the EIP's commit (7740 bytes) are rejected by the devnet at any gas limit.
 
-### Signer: the Python reference implementation
+### Signer: `@kevaundray/lean-pq`
 
-Keys and signatures come from `evm/sphincs.py` of ethereum/lean-sphincs. It is a single file with no dependencies, and
-the same repository's `LeanSphincs.sol` and `gas.json` are tested against it.
+Keys and signatures come from [`@kevaundray/lean-pq`](https://www.npmjs.com/package/@kevaundray/lean-pq), the Node
+bindings of leanVM. They are published from `leanEthereum/leanVM` with npm provenance and licensed MIT OR Apache-2.0.
 
-- **Pin:** commit `2996a489792e249af4c2b0d4fff32a4d3b257fce`, file SHA-256
-  `c487aa67513c268fbb5a5c410f6e5f789845dc62272c87cb99c839badfc4a310`.
-- **Fetch:** the client downloads the file on first use into `client/.cache/` (git-ignored) and refuses a file whose
-  hash does not match. Nothing from that repository is committed, so no license files are needed. The repository is
-  MIT OR Apache-2.0.
-- **Speed:**
-  - `keygen(seed, STANDARD)` takes about 2 minutes. `STANDARD` keeps 2^10 leaves of the top tree, enough for 1024
-    signatures.
-  - `sign` takes about 17 seconds.
-  - Because of this, the signer is not run in CI. CI runs the unit tests against a committed test vector only.
-- **Long-lived process:** the end-to-end flow needs the public key before it can compute what to sign. The Safe
-  address depends on the signer address, which depends on `keccak256(pk)`. A single Python process therefore keeps the
-  secret key in memory. It answers `keygen` and then `sign` requests as JSON lines on stdin/stdout, so key generation
-  runs only once.
+- **Version:** pinned exactly to `0.23.0-beta.3`, the `next` tag. This is the first version with the devnet
+  parameter set: 36-byte public keys and messages, 5646-byte signatures. The stable `0.22.0` still has the EIP's
+  32-byte keys and 7740-byte signatures.
+- **Checked against the reference:** for seed `0x11…11`, `SphincsSecretKey.fromSeed` gives the same public key as
+  `keygen(seed, STANDARD)` from ethereum/lean-sphincs' `evm/sphincs.py`. Signing `0x22…22 ‖ 0x00000000` gives the same
+  bytes as the Python signature that the devnet accepted.
+  - The Python reference is pinned at commit `2996a489792e249af4c2b0d4fff32a4d3b257fce`, file SHA-256
+    `c487aa67513c268fbb5a5c410f6e5f789845dc62272c87cb99c839badfc4a310`.
+- **Speed:** key generation takes about 40 ms and signing about 40 ms on one core, against about 2 minutes and
+  17 seconds in Python. Signing therefore runs in CI unit tests too, and the e2e flow needs no key cache or helper
+  process.
+- **Platform:** a native addon (napi-rs), loaded from a per-platform optional package (for example
+  `lean-pq-linux-x64-gnu`). CI runs on linux x64.
+- **Key capacity:** a key signs at most 340,000 messages. Every run makes a fresh random key.
 
 ### Alternatives Considered
 
-- **Follow the EIP text (leanVM Rust crate):** rejected, because the devnet does not accept those proofs.
-- **Sign with [`@kevaundray/lean-pq`](https://www.npmjs.com/package/@kevaundray/lean-pq) (Node bindings of leanVM):**
-  - It is fast and needs no Python, but it implements the leanVM parameter set, not the devnet's.
-  - Version 0.22.0 has 32-byte public keys and 7740-byte signatures, and keys sign up to 2^30 messages. The devnet
-    expects a 36-byte public key and a 5646-byte signature.
-  - Rejected for now. If the devnet moves to the EIP parameters, it replaces the Python signer: same interface
-    (`fromSeed`, `publicKey`, `sign`).
-- **Rust signer for the devnet parameters:** none exists. Writing one is out of scope.
+- **Follow the EIP text (leanVM crate or `lean-pq` 0.22.0):** rejected, because the devnet does not accept those
+  proofs.
+- **Python reference `sphincs.py`, run from TypeScript:** it gives the same output, but keygen is about 3000 times and signing about
+  400 times slower. It would need a helper process, and could not run in CI. It is used only to produce the test
+  vector that cross-checks `lean-pq`.
 - **Build and measure `LeanSphincs.sol` (proof frame vs. EVM verifier):** dropped at the user's request. The protocol
   verifier is the subject of this project. `gas.json` already gives the EVM cost, and quoting it is enough for the
   comparison.
-- **Vendor `sphincs.py` in the repository:** a pinned download with a hash check is just as reproducible, and keeps
-  third-party code and license files out of the repository.
-- **Generate a fresh key per run without a long-lived process:** this would need key generation twice, about
-  4 minutes.
 
 ---
 
@@ -120,17 +113,14 @@ the same repository's `LeanSphincs.sol` and `gas.json` are tested against it.
   - `leanSphincsMessage(msg)`, which returns `msg ‖ 0x00000000` (36 bytes)
   - `leanSphincsProofFrame(pk, sig, msg = zero)`, which builds a `PROOF` frame to `LEANSPHINCS_VERIFIER` with the
     data above. It checks the lengths.
-- **`leanSphincs.ts`**, new: the signer bridge.
-  - `ensureSphincsPy()`: downloads the pinned file and checks its hash.
-  - `startLeanSphincsSigner(seed)` returns `{ publicKey, sign(msg32), close() }`.
-  - It spawns `python3 -I client/scripts/sphincs-signer.py <path to sphincs.py>`. The signer applies the 36-byte
-    message mapping, so callers pass the 32-byte frame `msg`.
-- **`client/scripts/sphincs-signer.py`**, new: loads `sphincs.py` by path and serves JSON lines.
-  - Requests: `{"op":"keygen","seed":"0x…"}` and `{"op":"sign","msg":"0x…"}` (36 bytes).
-  - Answers: `{"pk":"0x…"}` and `{"sig":"0x…"}`.
-  - It also verifies every signature with `sphincs.verify` before answering.
-- **Test vector**, `client/test/vectors/leansphincs.json`: seed, pk, msg, sig, generated once with the signer and
-  committed (about 12 KB).
+- **`leanSphincs.ts`**, new: the signer, a thin wrapper around `lean-pq`.
+  - `leanSphincsSigner(seed?)` resolves to `{ publicKey, key, sign(msg32) }`. It uses a random seed by default, and
+    `key` is `keccak256(publicKey)`.
+  - `sign` applies the message mapping, so callers pass the 32-byte frame `msg`.
+  - `signLeanSphincsProof(signer, msg)` returns a complete proof frame.
+- **Dependency:** `@kevaundray/lean-pq` `0.23.0-beta.3`, an exact version in `client/package.json` (`dependencies`).
+- **Test vector**, `client/test/vectors/leansphincs.json`: seed, pk, msg, signature. It was produced by the Python
+  reference, the signature was accepted on the devnet, and it is committed (about 12 KB).
 
 ### Tests
 
@@ -140,9 +130,9 @@ the same repository's `LeanSphincs.sol` and `gas.json` are tested against it.
   - message mapping
   - gas limit constant
   - a frame transaction with a leanSPHINCS proof frame round-trips through `encode`/`decode`
-- **Bridge tests (vitest, skipped unless `LEANSPHINCS_SLOW=1`):**
-  - the bridge reproduces the committed vector from its seed
-  - it rejects a tampered `sphincs.py`, checked with a temporary file
+  - the signer reproduces the committed vector's public key and signature from its seed, and `sphincsVerify` accepts
+    it
+  - `sphincsVerify` rejects the signature over the other mapping (`0x00000000 ‖ msg`) and over a flipped byte
 - **End to end (`client/scripts/e2e.ts`, devnet, manual):**
   - Positive:
     - deploy `FrameSignerFactory.deploy(LEANSPHINCS_VERIFIER, keccak256(pk))`
@@ -181,7 +171,7 @@ Neither is measured here.
 - `docs/frame-transactions.md`: correct the `0x81a3` row and add a "leanSPHINCS on the devnet" section with the format,
   the mapping and the sources above.
 - `docs/gas.md`: variant D and the comparison.
-- `AGENTS.md`: the commands for the signer (Python 3 needed, slow, not in CI).
+- `AGENTS.md`: the leanSPHINCS client entry points and the beta dependency.
 
 ---
 
@@ -189,46 +179,37 @@ Neither is measured here.
 
 Commit messages: `[LeanSPHINCS <N>] …`. Branches: `epic/leansphincs/phase-<N>`, each based on the one before.
 
-### Phase 1: Proof frame encoding
+### Phase 1: Proof frames and signing
 
 Depends on: plan merged.
 
 - `client/src/proof.ts`: leanSPHINCS constants, `leanSphincsKey`, `leanSphincsMessage`, `leanSphincsProofFrame`.
-- `client/test/vectors/leansphincs.json`: the test vector (generated with the phase 2 script, run locally once by
-  the orchestrator, already measured valid on the devnet).
-- `client/test/leanSphincs.test.ts`: unit tests listed above.
-- `docs/frame-transactions.md`: devnet format section and corrected table row.
+- `client/src/leanSphincs.ts`, `client/src/index.ts`, `client/package.json` and lock file: the signer and the
+  dependency.
+- `client/test/vectors/leansphincs.json` (written by the orchestrator from the devnet-accepted vector) and
+  `client/test/leanSphincs.test.ts`: the unit tests listed above.
+- `docs/frame-transactions.md`: devnet format section and corrected table row. `AGENTS.md`: entry points.
 
-### Phase 2: Signer bridge
+### Phase 2: End-to-end flow
 
-Depends on: plan merged (independent of phase 1, stacked on it to keep one chain).
+Depends on: phase 1.
 
-- `client/scripts/sphincs-signer.py`, `client/src/leanSphincs.ts`, `.gitignore` (`client/.cache/`).
-- `client/test/leanSphincsSigner.test.ts`: slow tests behind `LEANSPHINCS_SLOW=1`. Fast tests for the hash check and
-  the JSON-lines protocol, using a stub script.
-- `AGENTS.md`: commands and requirements.
-
-### Phase 3: End-to-end flow
-
-Depends on: phases 1 and 2.
-
-- `client/scripts/e2e.ts`: a leanSPHINCS section, run with `npm run e2e -- --leansphincs`. Without the flag, the
-  existing secp256k1 flow runs unchanged and fast.
-- Positive and negative cases as listed in "Tests".
-- `docs/devnet.md`: how to run it, and the expected time (about 3 minutes).
+- `client/scripts/e2e.ts`: a leanSPHINCS section after the secp256k1 flow, with the positive and negative cases listed
+  in "Tests".
+- `docs/devnet.md`: what the flow now covers.
 - Verified manually on the devnet by the orchestrator, because CI has no devnet.
 
-### Phase 4: Benchmark
+### Phase 3: Benchmark
 
-Depends on: phase 3.
+Depends on: phase 2.
 
-- `client/scripts/benchmark.ts`: variant D, behind the same flag, sharing a signer process across runs.
+- `client/scripts/benchmark.ts`: variant D.
 - `docs/gas.md`: results table with D, floor analysis, and the quoted `LeanSphincs.sol` numbers with their source.
 - Rerun on the devnet; the A to C numbers are refreshed if they changed.
 
-### Phase 5: Cleanup
+### Phase 4: Cleanup
 
-Depends on: phase 4. Remove this epic file.
+Depends on: phase 3. Remove this epic file.
 
 ---
 
@@ -239,12 +220,11 @@ Depends on: phase 4. Remove this epic file.
   or source file I found states it. Reading reth's verifier source (commit `5f26a52`) could confirm it and the 21200
   gas cost. Until then, the docs mark both as measured, not specified.
 - **The EIP and the devnet differ.** The EIP text names other parameters (see the table above). If the devnet or the
-  EIP changes, the constants in `proof.ts` and the test vector must change too. The docs name the reth commit the
+  EIP changes, the constants in `proof.ts`, the `lean-pq` version and the test vector must change too. The docs name the reth commit the
   numbers were measured on.
 - **Mempool verification budget:** a frame transaction with the leanSPHINCS proof frame was accepted with a 30000 gas
   budget and rejected with 50000 or more ("verification gas budget exceeded"). The exact limit is not needed, since the
   client uses 21300.
-- **Assumption:** `STANDARD` keys (1024 signatures) are enough for tests and benchmarks. Every run generates a new
-  key, so no key is reused across runs.
-- **Assumption:** Python 3 is available wherever the e2e flow or the benchmark runs (it is not needed for CI).
-- **Assumption:** `raw.githubusercontent.com` is reachable for the one-time download of `sphincs.py`.
+- **Beta dependency:** `lean-pq` 0.23.0 is a beta. Its parameter set may still change before the stable release. The
+  exact pin and the test vector (from an independent implementation, accepted by the devnet) catch such a change.
+  Move the pin to the stable 0.23.0 once it is published and still passes.

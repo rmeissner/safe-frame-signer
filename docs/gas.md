@@ -84,4 +84,4 @@ the prefunded account on the Safes and the transfers.
 
 Measured on 2026-12-11 with `ethpandaops/reth:hegota-devnet-0` (`reth/v2.12.1-5f26a52`),
 `ethpandaops/teku:hegota-devnet-0`, genesis generator 6.2.12, ethereum-package `77cbfbb`, Kurtosis 1.23.0. Client:
-viem 2.58.11 (via `client/`), Safe v1.5.0, solc 0.8.30 (`FrameSigner` is a Yul object, see the epic and AGENTS.md).
+viem 2.58.11 (via `client/`), Safe v1.5.0, solc 0.8.30 (`FrameSigner` is a Yul object, see AGENTS.md).

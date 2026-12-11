@@ -12,4 +12,4 @@
 
 ## Related epic/phase
 
-<!-- e.g. epics/2026_12_10_frame_signer.md, phase 2. -->
+<!-- e.g. epics/2026_12_10_add_feature.md, phase 2, or "none". -->

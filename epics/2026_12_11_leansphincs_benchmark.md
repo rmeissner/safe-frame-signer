@@ -90,6 +90,12 @@ the same repository's `LeanSphincs.sol` and `gas.json` are tested against it.
 ### Alternatives Considered
 
 - **Follow the EIP text (leanVM Rust crate):** rejected, because the devnet does not accept those proofs.
+- **Sign with [`@kevaundray/lean-pq`](https://www.npmjs.com/package/@kevaundray/lean-pq) (Node bindings of leanVM):**
+  - It is fast and needs no Python, but it implements the leanVM parameter set, not the devnet's.
+  - Version 0.22.0 has 32-byte public keys and 7740-byte signatures, and keys sign up to 2^30 messages. The devnet
+    expects a 36-byte public key and a 5646-byte signature.
+  - Rejected for now. If the devnet moves to the EIP parameters, it replaces the Python signer: same interface
+    (`fromSeed`, `publicKey`, `sign`).
 - **Rust signer for the devnet parameters:** none exists. Writing one is out of scope.
 - **Build and measure `LeanSphincs.sol` (proof frame vs. EVM verifier):** dropped at the user's request. The protocol
   verifier is the subject of this project. `gas.json` already gives the EVM cost, and quoting it is enough for the

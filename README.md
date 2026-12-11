@@ -9,9 +9,25 @@ instruction. It works with an unmodified Safe v1.5.0.
 
 ## Status
 
-Under development, in phases described in [epics/2026_12_10_frame_signer.md](epics/2026_12_10_frame_signer.md). Done
-so far: the Foundry project, the local devnet, the `FrameSigner` contract and its factory with Safe integration tests,
-the TypeScript client and an end-to-end flow on the devnet.
+Complete as a prototype on a local devnet: the `FrameSigner` Yul contract and its factory (tested against Safe v1.5.0
+with a harness, because Foundry does not support `HASCLAIM`), a TypeScript frame transaction client, a devnet with
+frame transactions, an end-to-end run and a gas benchmark. The EIP is a draft, so opcodes, verifier addresses and gas
+costs are provisional. Open follow-ups are listed in [AGENTS.md](AGENTS.md#open-follow-ups).
+
+## How it works
+
+The owner of the Safe is a `FrameSigner` for a claim key `(verifier, key)`, for example `(SECP256K1_VERIFIER, address)`.
+A frame transaction carries the owner's signature in a proof frame, and the Safe transaction in a `SENDER` frame:
+
+| # | Mode   | Target               | Purpose |
+|---|--------|----------------------|---------|
+| 0 | PROOF  | `SECP256K1_VERIFIER` | owner's signature over the Safe transaction hash |
+| 1 | PROOF  | `SECP256K1_VERIFIER` | relayer's signature over the canonical signature hash |
+| 2 | VERIFY | relayer EOA          | approves execution and payment |
+| 3 | SENDER | Safe                 | `execTransaction(…)` with an empty contract signature for the `FrameSigner` |
+
+Safe calls `isValidSignature` on the `FrameSigner`, which answers `HASCLAIM(verifier, key, safeTxHash)`. See
+[AGENTS.md](AGENTS.md#design) for the design decisions.
 
 ## Quick start
 

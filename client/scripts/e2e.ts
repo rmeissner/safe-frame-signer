@@ -133,19 +133,21 @@ const frame = (f: Partial<Frame> & Pick<Frame, "mode">): Frame => ({
   ...f,
 });
 
-async function runSafeTransfer(label: string) {
+async function runSafeTransfer(label: string, withOwnerProof: boolean) {
   const to = privateKeyToAddress(generatePrivateKey());
   const value = parseEther("0.5");
   const safeNonce = await client.readContract({ address: safe, abi: safeAbi, functionName: "nonce" });
   const safeTx = { to, value, nonce: safeNonce };
   const msg = safeTxHash({ chainId: chain.id, safe, tx: safeTx });
   const execution = execTransactionData(safeTx, encodeSafeSignatures([frameSigner(signer)]));
+  const proofs = withOwnerProof ? [await signedProofFrame(ownerKey, msg)] : [];
+  const relayerProof = proofs.length; // index of the relayer's canonical proof frame
   let tx: FrameTx = {
     chainId: BigInt(chain.id),
     nonce: await getSenderNonce(client, relayer.address),
     sender: relayer.address,
     frames: [
-      await signedProofFrame(ownerKey, msg),
+      ...proofs,
       secp256k1ProofFrame(relayer.address),
       frame({ mode: FrameMode.VERIFY, flags: APPROVE_EXECUTION_AND_PAYMENT }),
       frame({ mode: FrameMode.SENDER, target: safe, gasLimit: 500_000n, stateGasLimit: 1_000_000n, data: execution }),
@@ -154,7 +156,7 @@ async function runSafeTransfer(label: string) {
     maxPriorityFeePerGas: 1_000_000_000n,
     blobVersionedHashes: [],
   };
-  tx = await signCanonicalProof(tx, 1, relayerKey);
+  tx = await signCanonicalProof(tx, relayerProof, relayerKey);
   const [safeBefore, toBefore] = [await client.getBalance({ address: safe }), await client.getBalance({ address: to })];
 
   console.log(`\n[${label}] frames: ${tx.frames.map((f) => ["DEFAULT", "VERIFY", "SENDER", "PROOF"][f.mode]).join(", ")}`);
@@ -174,7 +176,7 @@ async function runSafeTransfer(label: string) {
 }
 
 // 3. Positive case: authorized by the proof frame only.
-const ok = await runSafeTransfer("positive");
+const ok = await runSafeTransfer("positive", true);
 check(ok.receipt.status === "success", "receipt status is success");
 check(ok.frameStatus.every((s) => s === "ok"), "every frame succeeded");
 check(ok.safeNonceAfter === ok.safeNonce + 1n, "Safe nonce incremented");
@@ -187,3 +189,15 @@ check(
   "Safe emitted ExecutionSuccess",
 );
 console.log(`[positive] OK: Safe nonce ${ok.safeNonce} -> ${ok.safeNonceAfter}, recipient +${formatEther(ok.value)} ETH`);
+
+// 4. Negative case: the same transfer without the owner's proof frame.
+const bad = await runSafeTransfer("negative", false);
+// The node includes the transaction (the relayer's frames are valid and it pays); a submission error fails the run.
+// The proof frames and VERIFY succeed, the SENDER frame reverts with GS024 (traced with debug_traceTransaction):
+// the FrameSigner's HASCLAIM finds no claim for the Safe transaction hash, so isValidSignature returns 0xffffffff.
+check(bad.receipt.status === "reverted", "receipt status is reverted");
+check(bad.frameStatus.join() === "ok,ok,reverted", `frame statuses ok,ok,reverted, got ${bad.frameStatus.join()}`);
+check(bad.toAfter === bad.toBefore, "recipient balance unchanged");
+check(bad.safeAfter === bad.safeBefore, "Safe balance unchanged");
+check(bad.safeNonceAfter === bad.safeNonce, "Safe nonce unchanged");
+console.log(`[negative] OK: included, SENDER frame reverted (GS024), Safe nonce and balances unchanged`);

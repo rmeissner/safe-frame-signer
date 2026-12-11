@@ -13,10 +13,12 @@ import {
   encodeFunctionData,
   formatEther,
   http,
+  keccak256,
   pad,
   parseAbi,
   parseEther,
   toEventSelector,
+  toHex,
   zeroAddress,
 } from "viem";
 import { generatePrivateKey, privateKeyToAccount, privateKeyToAddress } from "viem/accounts";
@@ -26,6 +28,12 @@ import {
   SECP256K1_VERIFIER,
   type Frame,
   type FrameTx,
+  type FrameTxReceipt,
+  LEANSPHINCS_PROOF_GAS_LIMIT,
+  LEANSPHINCS_PUBLIC_KEY_LENGTH,
+  LEANSPHINCS_VERIFIER,
+  leanSphincsSigner,
+  signLeanSphincsProof,
   computeTxHash,
   encodeSafeSignatures,
   execTransactionData,
@@ -72,30 +80,11 @@ const send = async (hash: Hex) => {
   return receipt;
 };
 
-// 1. Contracts: a FrameSigner for a fresh key and a Safe that it owns alone.
-const ownerKey = generatePrivateKey();
-const ownerAddress = privateKeyToAddress(ownerKey);
-const claimKey = pad(ownerAddress, { size: 32 });
+// 1. Contracts: a FrameSigner for a claim key and a Safe that it owns alone, funded with 2 ETH.
 const factoryAbi = parseAbi([
   "function deploy(address verifier, bytes32 key) returns (address)",
   "function predict(address verifier, bytes32 key) view returns (address)",
 ]);
-const signer = await client.readContract({
-  address: dep.frameSignerFactory,
-  abi: factoryAbi,
-  functionName: "predict",
-  args: [SECP256K1_VERIFIER, claimKey],
-});
-await send(
-  await wallet.writeContract({
-    address: dep.frameSignerFactory,
-    abi: factoryAbi,
-    functionName: "deploy",
-    args: [SECP256K1_VERIFIER, claimKey],
-    gas: GAS,
-  }),
-);
-
 const proxyFactoryAbi = parseAbi([
   "function createProxyWithNonce(address singleton, bytes initializer, uint256 saltNonce) returns (address)",
 ]);
@@ -104,22 +93,63 @@ const safeAbi = parseAbi([
   "function nonce() view returns (uint256)",
   "event ExecutionSuccess(bytes32 txHash, uint256 payment)",
 ]);
-const initializer = encodeFunctionData({
-  abi: safeAbi,
-  functionName: "setup",
-  args: [[signer], 1n, zeroAddress, "0x", dep.fallbackHandler, zeroAddress, 0n, zeroAddress],
-});
-const proxyArgs = { address: dep.safeProxyFactory, abi: proxyFactoryAbi, functionName: "createProxyWithNonce" } as const;
-const saltNonce = BigInt(Date.now());
-const { result: safe } = await client.simulateContract({
-  ...proxyArgs,
-  args: [dep.safeSingleton, initializer, saltNonce],
-  account: relayer,
-  gas: GAS,
-});
-await send(await wallet.writeContract({ ...proxyArgs, args: [dep.safeSingleton, initializer, saltNonce], gas: GAS }));
-await send(await wallet.sendTransaction({ to: safe, value: parseEther("2") }));
-console.log(`FrameSigner ${signer} (key ${ownerAddress}), Safe ${safe} funded with ${formatEther(await client.getBalance({ address: safe }))} ETH`);
+type Transfer = {
+  receipt: FrameTxReceipt;
+  frameStatus: string[];
+  hash: Hex;
+  to: Address;
+  value: bigint;
+  safeBefore: bigint;
+  safeAfter: bigint;
+  toBefore: bigint;
+  toAfter: bigint;
+  safeNonce: bigint;
+  safeNonceAfter: bigint;
+  msg: Hex;
+};
+type Owned = { signer: Address; safe: Address; ownerProofs: (msg: Hex) => Promise<Frame[]> };
+
+async function deployOwnedSafe(verifier: Address, claimKey: Hex): Promise<{ signer: Address; safe: Address }> {
+  const signer = await client.readContract({
+    address: dep.frameSignerFactory,
+    abi: factoryAbi,
+    functionName: "predict",
+    args: [verifier, claimKey],
+  });
+  await send(
+    await wallet.writeContract({
+      address: dep.frameSignerFactory,
+      abi: factoryAbi,
+      functionName: "deploy",
+      args: [verifier, claimKey],
+      gas: GAS,
+    }),
+  );
+  const initializer = encodeFunctionData({
+    abi: safeAbi,
+    functionName: "setup",
+    args: [[signer], 1n, zeroAddress, "0x", dep.fallbackHandler, zeroAddress, 0n, zeroAddress],
+  });
+  const proxyArgs = { address: dep.safeProxyFactory, abi: proxyFactoryAbi, functionName: "createProxyWithNonce" } as const;
+  const saltNonce = BigInt(Date.now());
+  const { result: safe } = await client.simulateContract({
+    ...proxyArgs,
+    args: [dep.safeSingleton, initializer, saltNonce],
+    account: relayer,
+    gas: GAS,
+  });
+  await send(await wallet.writeContract({ ...proxyArgs, args: [dep.safeSingleton, initializer, saltNonce], gas: GAS }));
+  await send(await wallet.sendTransaction({ to: safe, value: parseEther("2") }));
+  return { signer, safe };
+}
+
+const ownerKey = generatePrivateKey();
+const ownerAddress = privateKeyToAddress(ownerKey);
+const secp: Owned = {
+  ...(await deployOwnedSafe(SECP256K1_VERIFIER, pad(ownerAddress, { size: 32 }))),
+  ownerProofs: async (msg) => [await signedProofFrame(ownerKey, msg)],
+};
+console.log(`FrameSigner ${secp.signer} (key ${ownerAddress}), Safe ${secp.safe} funded with ${formatEther(await client.getBalance({ address: secp.safe }))} ETH`);
 
 // 2. A frame transaction that makes the Safe pay `value` to `to`. Frame gas limits are generous: execution and state gas
 // (EIP-8037) are limited separately, and the unused part is not charged.
@@ -133,14 +163,20 @@ const frame = (f: Partial<Frame> & Pick<Frame, "mode">): Frame => ({
   ...f,
 });
 
-async function runSafeTransfer(label: string, withOwnerProof: boolean) {
+async function runSafeTransfer(label: string, owned: Owned, opts?: { rejection?: undefined }): Promise<Transfer>;
+async function runSafeTransfer(label: string, owned: Owned, opts: { rejection: RegExp }): Promise<undefined>;
+async function runSafeTransfer(
+  label: string,
+  { signer, safe, ownerProofs }: Owned,
+  { rejection }: { rejection?: RegExp } = {},
+): Promise<Transfer | undefined> {
   const to = privateKeyToAddress(generatePrivateKey());
   const value = parseEther("0.5");
   const safeNonce = await client.readContract({ address: safe, abi: safeAbi, functionName: "nonce" });
   const safeTx = { to, value, nonce: safeNonce };
   const msg = safeTxHash({ chainId: chain.id, safe, tx: safeTx });
   const execution = execTransactionData(safeTx, encodeSafeSignatures([frameSigner(signer)]));
-  const proofs = withOwnerProof ? [await signedProofFrame(ownerKey, msg)] : [];
+  const proofs = await ownerProofs(msg);
   const relayerProof = proofs.length; // index of the relayer's canonical proof frame
   let tx: FrameTx = {
     chainId: BigInt(chain.id),
@@ -160,6 +196,17 @@ async function runSafeTransfer(label: string, withOwnerProof: boolean) {
   const [safeBefore, toBefore] = [await client.getBalance({ address: safe }), await client.getBalance({ address: to })];
 
   console.log(`\n[${label}] frames: ${tx.frames.map((f) => ["DEFAULT", "VERIFY", "SENDER", "PROOF"][f.mode]).join(", ")}`);
+  if (rejection) {
+    // The node must refuse the transaction on submission, with this specific error (not a transport failure).
+    const error = await sendFrameTx(client, tx).then(
+      () => fail(`[${label}] the node accepted a transaction that must be rejected`),
+      (e: unknown) => e as Error,
+    );
+    const text = `${error.message} ${(error as { details?: string }).details ?? ""}`;
+    check(rejection.test(text), `[${label}] rejection matches ${rejection}, got: ${text}`);
+    console.log(`[${label}] rejected by the node: ${(error as { details?: string }).details ?? error.message}`);
+    return undefined;
+  }
   const hash = await sendFrameTx(client, tx);
   check(hash === computeTxHash(tx), "node transaction hash equals the local one");
   const receipt = await waitForFrameTxReceipt(client, hash);
@@ -176,13 +223,14 @@ async function runSafeTransfer(label: string, withOwnerProof: boolean) {
 }
 
 // 3. Positive case: authorized by the proof frame only.
-const ok = await runSafeTransfer("positive", true);
+const ok = await runSafeTransfer("positive", secp);
 check(ok.receipt.status === "success", "receipt status is success");
 check(ok.frameStatus.every((s) => s === "ok"), "every frame succeeded");
 check(ok.safeNonceAfter === ok.safeNonce + 1n, "Safe nonce incremented");
 check(ok.toAfter - ok.toBefore === ok.value, "recipient received 0.5 ETH");
 check(ok.safeBefore - ok.safeAfter === ok.value, "Safe balance decreased by 0.5 ETH");
 const successTopic = toEventSelector("ExecutionSuccess(bytes32,uint256)");
+const { safe } = secp;
 const logs = (ok.receipt.raw.logs ?? []) as { address: string; topics: string[]; data: string }[];
 check(
   logs.some((l) => l.address.toLowerCase() === safe.toLowerCase() && l.topics[0] === successTopic),
@@ -191,7 +239,7 @@ check(
 console.log(`[positive] OK: Safe nonce ${ok.safeNonce} -> ${ok.safeNonceAfter}, recipient +${formatEther(ok.value)} ETH`);
 
 // 4. Negative case: the same transfer without the owner's proof frame.
-const bad = await runSafeTransfer("negative", false);
+const bad = await runSafeTransfer("negative", { ...secp, ownerProofs: async () => [] });
 // The node includes the transaction (the relayer's frames are valid and it pays); a submission error fails the run.
 // The proof frames and VERIFY succeed, the SENDER frame reverts with GS024 (traced with debug_traceTransaction):
 // the FrameSigner's HASCLAIM finds no claim for the Safe transaction hash, so isValidSignature returns 0xffffffff.
@@ -201,3 +249,62 @@ check(bad.toAfter === bad.toBefore, "recipient balance unchanged");
 check(bad.safeAfter === bad.safeBefore, "Safe balance unchanged");
 check(bad.safeNonceAfter === bad.safeNonce, "Safe nonce unchanged");
 console.log(`[negative] OK: included, SENDER frame reverted (GS024), Safe nonce and balances unchanged`);
+
+// 5. leanSPHINCS: the same flow with a post-quantum owner. The proof frame carries keccak256(pk) as claim key, msg, pk
+// and the 5646-byte signature, and the node checks it with the LEANSPHINCS_VERIFIER precompile.
+console.log("\n--- leanSPHINCS owner ---");
+const sphincs = await leanSphincsSigner();
+const lean: Owned = {
+  ...(await deployOwnedSafe(LEANSPHINCS_VERIFIER, sphincs.key)),
+  ownerProofs: async (msg) => [await signLeanSphincsProof(sphincs, msg)],
+};
+console.log(`FrameSigner ${lean.signer} (key ${sphincs.key}), Safe ${lean.safe}`);
+
+// 5a. Positive: authorized by the leanSPHINCS proof frame only.
+const leanOk = await runSafeTransfer("lean positive", lean);
+check(leanOk.receipt.status === "success", "lean: receipt status is success");
+check(leanOk.frameStatus.every((s) => s === "ok"), "lean: every frame succeeded");
+check(leanOk.safeNonceAfter === leanOk.safeNonce + 1n, "lean: Safe nonce incremented");
+check(leanOk.toAfter - leanOk.toBefore === leanOk.value, "lean: recipient received 0.5 ETH");
+check(leanOk.safeBefore - leanOk.safeAfter === leanOk.value, "lean: Safe balance decreased by 0.5 ETH");
+console.log(`[lean positive] OK: Safe nonce ${leanOk.safeNonce} -> ${leanOk.safeNonceAfter}, recipient +${formatEther(leanOk.value)} ETH`);
+
+// 5b. A flipped signature byte: the node rejects the transaction when it runs the proof frame before the sender pays.
+const SIG_OFFSET = 2 + 2 * (32 + 32 + LEANSPHINCS_PUBLIC_KEY_LENGTH); // hex index of the signature in the frame data
+const flipByte = (f: Frame): Frame => {
+  const at = SIG_OFFSET + 2 * 1000; // an arbitrary signature byte
+  const flipped = (Number.parseInt(f.data.slice(at, at + 2), 16) ^ 0x01).toString(16).padStart(2, "0");
+  return { ...f, data: `${f.data.slice(0, at)}${flipped}${f.data.slice(at + 2)}` as Hex };
+};
+await runSafeTransfer(
+  "lean bad signature",
+  { ...lean, ownerProofs: async (msg) => (await lean.ownerProofs(msg)).map(flipByte) },
+  { rejection: /validation prefix execution failed/ },
+);
+console.log("[lean bad signature] OK: rejected by the node (validation prefix execution failed)");
+
+// 5c. A valid proof over a different Safe transaction hash: included, the SENDER frame reverts with GS024.
+const otherMsg = keccak256(toHex("another safe transaction hash"));
+const wrong = await runSafeTransfer("lean wrong hash", {
+  ...lean,
+  ownerProofs: async () => [await signLeanSphincsProof(sphincs, otherMsg)],
+});
+check(wrong.receipt.status === "reverted", "lean wrong hash: receipt status is reverted");
+check(wrong.frameStatus.join() === "ok,ok,ok,reverted", `lean wrong hash: frame statuses ok,ok,ok,reverted, got ${wrong.frameStatus.join()}`);
+check(wrong.toAfter === wrong.toBefore, "lean wrong hash: recipient balance unchanged");
+check(wrong.safeAfter === wrong.safeBefore, "lean wrong hash: Safe balance unchanged");
+check(wrong.safeNonceAfter === wrong.safeNonce, "lean wrong hash: Safe nonce unchanged");
+console.log("[lean wrong hash] OK: included, SENDER frame reverted (GS024), Safe nonce and balances unchanged");
+
+// 5d. Proof frame gas limit one below the verifier's cost (21299): rejected by the node.
+await runSafeTransfer(
+  "lean low gas",
+  {
+    ...lean,
+    ownerProofs: async (msg) => [
+      { ...(await signLeanSphincsProof(sphincs, msg)), gasLimit: LEANSPHINCS_PROOF_GAS_LIMIT - 1n },
+    ],
+  },
+  { rejection: /validation prefix execution failed/ },
+);
+console.log("[lean low gas] OK: rejected by the node");

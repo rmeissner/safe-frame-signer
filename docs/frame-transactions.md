@@ -43,3 +43,8 @@ devnet assignments.
 For `SECP256K1_VERIFIER`, `v` is the recovery id in `{0, 1}`, `s` must be low (EIP-2), and the signature is over the
 raw 32-byte `msg`, with no EIP-191 prefix. The P-256 key address is `keccak256(qx ‖ qy)[12:]`. Execution gas costs are
 3000, 6900 and 13200.
+
+A proof frame is charged its full execution gas limit, whatever the verifier uses, so the limit should be exact. On
+top of the verifier's cost, the frame pays the warm access to the verifier address (100). On the devnet a
+`SECP256K1_VERIFIER` proof frame with limit 3099 is rejected, and one with 3100 is accepted and charged 3100. The
+client uses `SECP256K1_PROOF_GAS_LIMIT = 3100`.

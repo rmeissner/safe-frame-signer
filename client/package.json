@@ -7,6 +7,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "e2e": "tsx scripts/e2e.ts",
+    "benchmark": "tsx scripts/benchmark.ts",
     "test": "vitest run"
   },
   "devDependencies": {

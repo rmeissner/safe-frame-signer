@@ -49,6 +49,7 @@ The TypeScript frame transaction client lives in `client/` (Node 22): `npm ci &&
 
 - [Frame transaction notes](docs/frame-transactions.md)
 - [Local devnet](docs/devnet.md)
+- [Gas benchmark](docs/gas.md)
 - [AGENTS.md](AGENTS.md): layout, commands and conventions
 - [EIP-8141](https://eips.ethereum.org/EIPS/eip-8141)
 

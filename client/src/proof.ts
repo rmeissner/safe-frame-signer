@@ -6,6 +6,13 @@ import { computeSigHash } from "./hash.js";
 const ZERO32: Hex = pad("0x", { size: 32 });
 export const SECP256K1_PROOF_LENGTH = 65;
 
+/**
+ * Execution gas limit of a `SECP256K1_VERIFIER` proof frame. A proof frame is charged its full limit (EIP-8141), so
+ * it is set to exactly what the frame needs: the verifier's fixed cost (3000) plus the warm access to the verifier
+ * address (100). Measured on the devnet: 3099 is rejected, 3100 is accepted and charged 3100.
+ */
+export const SECP256K1_PROOF_GAS_LIMIT = 3_100n;
+
 /** Zero-filled proof of the right length, to make the length known before signing. */
 export const placeholderProof = (): Hex => pad("0x", { size: SECP256K1_PROOF_LENGTH });
 
@@ -21,7 +28,7 @@ export function secp256k1ProofFrame(key: Address, msg: Hex = ZERO32, proof: Hex 
     mode: FrameMode.PROOF,
     flags: 0,
     target: SECP256K1_VERIFIER,
-    gasLimit: 10_000n,
+    gasLimit: SECP256K1_PROOF_GAS_LIMIT,
     stateGasLimit: 0n,
     value: 0n,
     data: concatHex([pad(key, { size: 32 }), msg, proof]),

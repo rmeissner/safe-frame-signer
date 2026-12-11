@@ -60,7 +60,18 @@ the addresses from `deployments/devnet.json`. It then:
    transaction hash), PROOF (relayer over the canonical signature hash), VERIFY (flags `0x3`) and SENDER (Safe
    `execTransaction`, 0.5 ETH to a random recipient), and checks the receipt, the Safe's `ExecutionSuccess` event,
    the Safe nonce and the balances;
-3. sends the same kind of transaction without the owner's proof frame.
+3. sends the same kind of transaction without the owner's proof frame;
+4. repeats the flow with a leanSPHINCS owner (`LEANSPHINCS_VERIFIER`, claim key `keccak256(pk)`): a random
+   `leanSphincsSigner()` key, a second `FrameSigner` and Safe, and the same frame layout with a leanSPHINCS proof frame
+   (about 5.7 kB of frame data) as owner proof over the Safe transaction hash. It checks:
+   - positive: the transfer executes, nonce and balances change as above;
+   - flipped signature byte: `eth_sendRawTransaction` fails with "validation prefix execution failed";
+   - valid proof over a different Safe transaction hash: included, the SENDER frame reverts (`GS024`), nonce and
+     balances unchanged;
+   - proof frame gas limit 21299 (one below `LEANSPHINCS_PROOF_GAS_LIMIT`): `eth_sendRawTransaction` fails with
+     "validation prefix execution failed", the same error as a bad signature.
+
+   The rejection cases assert the node's error text, so a transport error does not pass.
 
 Expected output (addresses and hashes differ per run):
 
@@ -76,7 +87,31 @@ FrameSigner 0xbd04...8B6F (key 0x2882...2980), Safe 0x8440...F387f funded with 2
 [negative] tx 0xdd69...6633: status reverted, gas used 54705
 [negative] frame receipts: ok/3100 gas, ok/100 gas, reverted/30170 gas
 [negative] OK: included, SENDER frame reverted (GS024), Safe nonce and balances unchanged
+
+--- leanSPHINCS owner ---
+FrameSigner 0x8C7B...dADD (key 0xd0c9...acf5), Safe 0xc1Ba...A73a
+
+[lean positive] frames: PROOF, PROOF, VERIFY, SENDER
+[lean positive] tx 0xa364...e63f: status success, gas used 704444
+[lean positive] frame receipts: ok/21300 gas, ok/3100 gas, ok/100 gas, ok/330809 gas
+[lean positive] OK: Safe nonce 0 -> 1, recipient +0.5 ETH
+
+[lean bad signature] frames: PROOF, PROOF, VERIFY, SENDER
+[lean bad signature] rejected by the node: EIP-8141 public mempool policy: validation prefix execution failed
+[lean bad signature] OK: rejected by the node (validation prefix execution failed)
+
+[lean wrong hash] frames: PROOF, PROOF, VERIFY, SENDER
+[lean wrong hash] tx 0xb226...5b7d: status reverted, gas used 422924
+[lean wrong hash] frame receipts: ok/21300 gas, ok/3100 gas, ok/100 gas, reverted/30170 gas
+[lean wrong hash] OK: included, SENDER frame reverted (GS024), Safe nonce and balances unchanged
+
+[lean low gas] frames: PROOF, PROOF, VERIFY, SENDER
+[lean low gas] rejected by the node: EIP-8141 public mempool policy: validation prefix execution failed
+[lean low gas] OK: rejected by the node
 ```
+
+The leanSPHINCS transfer uses about twice the gas of the secp256k1 one (704444 against 357201), although its frames
+use only 18200 more. Most of the difference is the intrinsic cost of the 5.7 kB proof frame data.
 
 Without the owner's proof frame the node still accepts and includes the transaction (the relayer's own frames are
 valid and it pays for the gas). `HASCLAIM` returns 0 in the SENDER frame, the `FrameSigner` answers `0xffffffff`,

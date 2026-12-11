@@ -7,6 +7,7 @@
  *   A. FrameSigner owner, frame tx: owner PROOF, relayer PROOF, VERIFY, SENDER -> execTransaction.
  *   B. EOA owner, frame tx: relayer PROOF, VERIFY, SENDER -> execTransaction with a static ECDSA signature.
  *   C. EOA owner, regular EIP-1559 tx from the relayer calling execTransaction with the same signature.
+ *   D. FrameSigner owner with a leanSPHINCS key, frame tx as in A (the owner proof frame carries a 5646-byte signature).
  * Every Safe is warmed up with one transfer, then each variant is measured RUNS times. The recipient is a fresh
  * address every time, so each transfer also creates the recipient account, the same in all variants.
  */
@@ -32,6 +33,7 @@ import { generatePrivateKey, privateKeyToAccount, privateKeyToAddress, sign } fr
 import {
   APPROVE_EXECUTION_AND_PAYMENT,
   FrameMode,
+  LEANSPHINCS_VERIFIER,
   SECP256K1_VERIFIER,
   type Frame,
   type FrameTx,
@@ -39,12 +41,14 @@ import {
   encodeSafeSignatures,
   execTransactionData,
   frameSigner,
+  leanSphincsSigner,
   getSenderNonce,
   safeTxHash,
   secp256k1ProofFrame,
   sendFrameTx,
   serializeFrameTx,
   signCanonicalProof,
+  signLeanSphincsProof,
   signedProofFrame,
   waitForFrameTxReceipt,
 } from "../src/index.js";
@@ -156,8 +160,15 @@ interface Measurement {
   /** Transaction size in bytes (serialized frame tx, or the calldata of the regular tx) and its calldata gas */
   bytes: number;
   calldataGas: bigint;
+  /** Zero and non-zero bytes of the concatenated frame data */
+  dataBytes: [number, number];
 }
 
+const zeroCount = (data: Hex): [number, number] => {
+  const bytes = data.slice(2).match(/../g) ?? [];
+  const zeros = bytes.filter((b) => b === "00").length;
+  return [zeros, bytes.length - zeros];
+};
 const calldataGas = (data: Hex) =>
   data.slice(2).match(/../g)?.reduce((gas, b) => gas + (b === "00" ? 4n : 16n), 0n) ?? 0n;
 
@@ -204,10 +215,11 @@ async function transfer(v: Variant): Promise<Measurement> {
       senderExtra,
       bytes: size(serializeFrameTx(tx)),
       calldataGas: calldataGas(execution),
+      dataBytes: zeroCount(concatHex(tx.frames.map((f) => f.data))),
     };
   } else {
     const receipt = await send(await wallet.sendTransaction({ to: v.safe, data: execution, gas: GAS }));
-    measurement = { total: receipt.gasUsed, frames: [], senderExtra: {}, bytes: size(execution), calldataGas: calldataGas(execution) };
+    measurement = { total: receipt.gasUsed, frames: [], senderExtra: {}, bytes: size(execution), calldataGas: calldataGas(execution), dataBytes: zeroCount(execution) };
   }
   check((await client.getBalance({ address: to })) === VALUE, `${v.name}: recipient received the value`);
   return measurement;
@@ -249,6 +261,23 @@ await send(
     gas: GAS,
   }),
 );
+// Variant D: one random leanSPHINCS key for all runs (signing takes about 40 ms).
+const sphincs = await leanSphincsSigner();
+const sphincsSigner = await client.readContract({
+  address: dep.frameSignerFactory,
+  abi: factoryAbi,
+  functionName: "predict",
+  args: [LEANSPHINCS_VERIFIER, sphincs.key],
+});
+await send(
+  await wallet.writeContract({
+    address: dep.frameSignerFactory,
+    abi: factoryAbi,
+    functionName: "deploy",
+    args: [LEANSPHINCS_VERIFIER, sphincs.key],
+    gas: GAS,
+  }),
+);
 const ecdsa = async (msg: Hex) => ({
   signatures: encodeSafeSignatures([
     { kind: "static" as const, owner: privateKeyToAddress(ownerKey), signature: await ecdsaSignature(ownerKey, msg) },
@@ -266,6 +295,15 @@ const variants: Variant[] = [
   },
   { name: "B EOA, frame tx", safe: await createSafe(privateKeyToAddress(ownerKey)), transport: "frame", authorize: ecdsa },
   { name: "C EOA, EIP-1559 tx", safe: await createSafe(privateKeyToAddress(ownerKey)), transport: "eip1559", authorize: ecdsa },
+  {
+    name: "D FrameSigner leanSPHINCS, frame tx",
+    safe: await createSafe(sphincsSigner),
+    transport: "frame",
+    authorize: async (msg) => ({
+      signatures: encodeSafeSignatures([frameSigner(sphincsSigner)]),
+      proof: await signLeanSphincsProof(sphincs, msg),
+    }),
+  },
 ];
 
 const rows: string[][] = [];
@@ -294,6 +332,19 @@ for (const v of variants) {
     String(first.bytes),
     `${isFrame ? `frames ${framesSame ? "identical" : "DIFFER"}, ` : ""}total spread ${totalSpread} (${runs.map((m) => m.total).join(", ")})`,
   ]);
+  if (isFrame) {
+    // Frame data pricing fitted on the devnet (see docs/gas.md): intrinsic = 12000 + 475 per frame + data bytes, with
+    // data bytes at 4 (zero) / 16 (non-zero) gas in the standard cost and a flat 64 gas in the floor. The tx pays
+    // max(standard + execution, floor) plus the state gas the SENDER receipt reports.
+    const [zero, nonZero] = first.dataBytes;
+    const state = first.senderExtra.stateGasUsed ?? 0n;
+    const fixed = 12_000n + 475n * BigInt(first.frames.length);
+    const standard = fixed + BigInt(zero) * 4n + BigInt(nonZero) * 16n + (sum - state);
+    const floor = fixed + BigInt(zero + nonZero) * 64n;
+    extras.push(
+      `${v.name}: frame data ${zero + nonZero} bytes (${zero} zero, ${nonZero} non-zero); standard ${standard} (4/16), floor ${floor} (64/byte), state gas ${state}; model total ${state + (standard > floor ? standard : floor)} (${standard > floor ? "standard" : "floor"} binds), measured ${first.total}`,
+    );
+  }
   extras.push(`${v.name}: frames [${first.frames.join(", ")}], SENDER extra receipt fields ${JSON.stringify(first.senderExtra, (_, x) => (typeof x === "bigint" ? x.toString() : x))}`);
 }
 

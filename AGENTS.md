@@ -38,6 +38,9 @@ Implemented:
 - `docs/frame-transactions.md`: notes on the parts of EIP-8141 this project uses.
 - `client/`: TypeScript frame transaction client (Node 22, viem, vitest).
 - `script/DeployDevnet.s.sol`: deploys Safe v1.5.0 and the factory to the devnet (writes `deployments/devnet.json`).
+- `client/src/proof.ts`, `client/src/leanSphincs.ts`: leanSPHINCS proof frames (`leanSphincsProofFrame`) and signer
+  (`leanSphincsSigner`, `signLeanSphincsProof`) in the devnet format (`docs/frame-transactions.md`). Uses the beta
+  dependency `@kevaundray/lean-pq` `0.23.0-beta.3`, pinned exactly.
 - `client/scripts/e2e.ts`: end-to-end run on the devnet (`npm run e2e` in `client/`, see `docs/devnet.md`).
 - `client/scripts/benchmark.ts`: gas benchmark against an ECDSA owner on the devnet (`npm run benchmark`, results in `docs/gas.md`).
 - `devnet/`: Kurtosis scripts for a local network with frame transaction support (`docs/devnet.md`).

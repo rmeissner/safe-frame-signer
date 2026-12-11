@@ -4,3 +4,4 @@
 .env
 /devnet/.vendor/
 node_modules/
+/deployments/

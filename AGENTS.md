@@ -48,6 +48,9 @@ Implemented:
 - `client/src/proof.ts`, `client/src/leanSphincs.ts`: leanSPHINCS proof frames (`leanSphincsProofFrame`) and signer
   (`leanSphincsSigner`, `signLeanSphincsProof`) in the devnet format (`docs/frame-transactions.md`). Uses the beta
   dependency `@kevaundray/lean-pq` `0.23.0-beta.3`, pinned exactly.
+- `client/src/frameAccount.ts`: helpers for `FrameAccount` senders: CREATE2 address prediction
+  (`frameAccountAddress`), factory ABI and deploy calldata, `VERIFY` and deploy frames (gas limits are estimates until
+  phase 5 of the frame account epic measures them).
 - `client/scripts/e2e.ts`: end-to-end run on the devnet (`npm run e2e` in `client/`, see `docs/devnet.md`).
 - `client/scripts/benchmark.ts`: gas benchmark against an ECDSA owner on the devnet (`npm run benchmark`, results in `docs/gas.md`).
 - `devnet/`: Kurtosis scripts for a local network with frame transaction support (`docs/devnet.md`).

@@ -55,6 +55,7 @@ Implemented:
 - `client/scripts/frameAccount.ts`: end-to-end run of `FrameAccount` senders on the devnet (`npm run e2e:account` in
   `client/`, see `docs/devnet.md`).
 - `client/scripts/benchmark.ts`: gas benchmark against an ECDSA owner on the devnet (`npm run benchmark`, results in `docs/gas.md`).
+- `client/scripts/benchmarkAccount.ts`: gas benchmark of a `FrameAccount` against an EOA (`npm run benchmark:account`, `docs/gas.md`).
 - `devnet/`: Kurtosis scripts for a local network with frame transaction support (`docs/devnet.md`).
 - `docs/devnet.md`, `docs/gas.md`: the devnet and the gas benchmark.
 - `.github/`: CI workflow, its action lockfile (`workflows/actions.lock`) and pull request template.
@@ -81,6 +82,7 @@ npm run lint && npm run typecheck && npm test
 npm run e2e         # end to end on the devnet, needs a deployment (below)
 npm run e2e:account # end to end of FrameAccount senders on the devnet, see docs/devnet.md
 npm run benchmark   # gas benchmark on the devnet, see docs/gas.md
+npm run benchmark:account  # FrameAccount against an EOA, see docs/gas.md
 ```
 
 Devnet (needs Docker and Kurtosis, see `docs/devnet.md`): `devnet/start.sh`, `devnet/status.sh`, `devnet/stop.sh`.

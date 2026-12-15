@@ -29,6 +29,10 @@ Implemented:
 - `foundry.toml`, `remappings.txt`: Foundry configuration (solc 0.8.30, evm `prague`).
 - `lib/`: git submodules `forge-std` and `safe-smart-account` (pinned to `v1.5.0`).
 - `src/FrameSigner.yul`, `src/interfaces/IFrameSigner.sol`, `src/libraries/FrameConstants.sol`: the signer.
+- `src/FrameAccount.yul`, `src/interfaces/IFrameAccount.sol`: minimal EIP-8141 smart account bound to one claim key
+  that approves a `VERIFY` frame if the key signed the transaction and otherwise behaves like an EOA (epic in
+  `epics/`). `test/yul/FrameAccountHarness.yul` is its harness (differs only in the `frame opcodes` block),
+  `test/mocks/MockFrame.sol` its mock of `TXPARAM`, `FRAMEPARAM` and `HASCLAIM`, `test/FrameAccount.t.sol` its tests.
 - `src/FrameSignerFactory.sol`: CREATE2 deployment of signers. `src/generated/FrameSignerCode.sol` embeds the Yul
   creation code and is generated, do not edit it.
 - `test/`: forge tests (`SafeIntegration.t.sol` runs a Safe v1.5.0 with harness signers as owners),

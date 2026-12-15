@@ -29,6 +29,22 @@ Operands are listed from the top of the stack: `verifier` is on top, then `key`,
 on the set of claims, not on their order or count. A `1` means the verifier accepted a proof, so only pass a verifier
 you trust. Outside a frame transaction the instruction is not available.
 
+## `VERIFY` frames, `APPROVE`, `TXPARAM` and `FRAMEPARAM`
+
+`FrameAccount` (`src/FrameAccount.yul`) uses these as follows. Numbers follow the EIP draft and are provisional.
+
+- A `VERIFY` frame (mode `1`) calls its target with `CALLER = ENTRY_POINT` (`0xaa`) as a static call; only
+  `APPROVE` may change the transaction's state. If a `VERIFY` frame reverts, the transaction is invalid. The account
+  is the target when the frame's target is `null` (the sender).
+- `TXPARAM(param)` (`0xb0`) reads a transaction field: `0x08` is the canonical signature hash (it commits to all
+  frames with proofs elided), `0x0a` is the index of the current frame.
+- `FRAMEPARAM(frameIndex, param)` (`0xb3`, frame index on top of the stack) reads a frame field: `0x02` is the
+  mode, `0x06` the allowed scope (`flags & 0x3`).
+- `APPROVE(offset, length, scope)` (`0xaa`, offset on top of the stack) exits the frame like `RETURN` and approves
+  `scope`: `0x1` payment, `0x2` execution (sender), `0x3` both. The scope must be within the frame's allowed scope.
+- All of these, like `HASCLAIM`, halt outside a frame transaction. The account therefore runs them only if
+  `CALLER == ENTRY_POINT`, so a regular call or ETH transfer to it never reaches an opcode.
+
 ## Protocol verifiers
 
 Each is a claim-only address, not a precompile: only a proof frame targeting it invokes the verifier. The addresses are provisional

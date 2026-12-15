@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 
 OBJECTS=(
     "src/FrameSigner.yul test/yul/FrameSignerHarness.yul hasClaim"
+    "src/FrameAccount.yul test/yul/FrameAccountHarness.yul frame opcodes"
 )
 
 for entry in "${OBJECTS[@]}"; do

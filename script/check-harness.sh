@@ -1,24 +1,34 @@
 #!/usr/bin/env bash
-# Fails if the test harness differs from the production Yul object outside the hasClaim block.
+# Fails if a test harness differs from its production Yul object outside the marked block.
+# Each entry of OBJECTS is "<production file> <harness file> <marker>"; the block is delimited by
+# "// BEGIN <marker>" and "// END <marker>".
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-strip() {
-    sed -e '/\/\/ BEGIN hasClaim/,/\/\/ END hasClaim/d' "$1"
-}
+OBJECTS=(
+    "src/FrameSigner.yul test/yul/FrameSignerHarness.yul hasClaim"
+)
 
-for file in src/FrameSigner.yul test/yul/FrameSignerHarness.yul; do
-    for marker in "// BEGIN hasClaim" "// END hasClaim"; do
-        if [ "$(grep -cF -- "$marker" "$file")" -ne 1 ]; then
-            echo "error: $file must contain exactly one '$marker'" >&2
-            exit 1
-        fi
+for entry in "${OBJECTS[@]}"; do
+    read -r production harness marker <<<"$entry"
+
+    strip() {
+        sed -e "/\/\/ BEGIN $marker/,/\/\/ END $marker/d" "$1"
+    }
+
+    for file in "$production" "$harness"; do
+        for tag in "// BEGIN $marker" "// END $marker"; do
+            if [ "$(grep -cF -- "$tag" "$file")" -ne 1 ]; then
+                echo "error: $file must contain exactly one '$tag'" >&2
+                exit 1
+            fi
+        done
     done
-done
 
-if ! diff -u <(strip src/FrameSigner.yul) <(strip test/yul/FrameSignerHarness.yul); then
-    echo "error: harness differs from FrameSigner.yul outside the hasClaim block" >&2
-    exit 1
-fi
-echo "harness matches FrameSigner.yul outside the hasClaim block"
+    if ! diff -u <(strip "$production") <(strip "$harness"); then
+        echo "error: harness differs from $(basename "$production") outside the $marker block" >&2
+        exit 1
+    fi
+    echo "harness matches $(basename "$production") outside the $marker block"
+done

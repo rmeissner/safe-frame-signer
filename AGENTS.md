@@ -35,13 +35,16 @@ Implemented:
   `test/mocks/MockFrame.sol` its mock of `TXPARAM`, `FRAMEPARAM` and `HASCLAIM`, `test/FrameAccount.t.sol` its tests.
 - `src/FrameSignerFactory.sol`: CREATE2 deployment of signers. `src/generated/FrameSignerCode.sol` embeds the Yul
   creation code and is generated, do not edit it.
+- `src/FrameAccountFactory.sol`: the same for accounts (no storage), with `src/generated/FrameAccountCode.sol` and
+  `test/FrameAccountFactory.t.sol`.
 - `test/`: forge tests (`SafeIntegration.t.sol` runs a Safe v1.5.0 with harness signers as owners),
   `test/yul/FrameSignerHarness.yul` (test double of the signer), `test/mocks/MockClaims.sol`.
-- `script/check-harness.sh`: checks that the harness differs from the signer only in the `hasClaim` block.
-- `script/gen-creation-code.sh`: regenerates `src/generated/FrameSignerCode.sol` from the compiled signer.
+- `script/check-harness.sh`: checks that each harness differs from its production object only in the marked block
+  (`hasClaim` for the signer, `frame opcodes` for the account).
+- `script/gen-creation-code.sh`: regenerates the files in `src/generated/` from the compiled Yul objects.
 - `docs/frame-transactions.md`: notes on the parts of EIP-8141 this project uses.
 - `client/`: TypeScript frame transaction client (Node 22, viem, vitest).
-- `script/DeployDevnet.s.sol`: deploys Safe v1.5.0 and the factory to the devnet (writes `deployments/devnet.json`).
+- `script/DeployDevnet.s.sol`: deploys Safe v1.5.0 and both factories to the devnet (writes `deployments/devnet.json`).
 - `client/src/proof.ts`, `client/src/leanSphincs.ts`: leanSPHINCS proof frames (`leanSphincsProofFrame`) and signer
   (`leanSphincsSigner`, `signLeanSphincsProof`) in the devnet format (`docs/frame-transactions.md`). Uses the beta
   dependency `@kevaundray/lean-pq` `0.23.0-beta.3`, pinned exactly.

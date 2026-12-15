@@ -45,7 +45,8 @@ forge script script/DeployDevnet.s.sol --rpc-url $RPC_URL --private-key $PRIVATE
 cd client && npm ci && npm run e2e               # 4. run the flow
 ```
 
-Step 3 deploys the Safe singleton, `SafeProxyFactory`, `CompatibilityFallbackHandler` and `FrameSignerFactory`.
+Step 3 deploys the Safe singleton, `SafeProxyFactory`, `CompatibilityFallbackHandler`, `FrameSignerFactory` and
+`FrameAccountFactory`.
 `--gas-estimate-multiplier 1000` is needed because forge's local estimate does not include state gas (EIP-8037): the
 Safe singleton deployment uses about 18.5M gas on the devnet, and with the default the transaction runs out of gas
 (and forge reports `Transaction Failure`). The addresses depend on the deployer's nonce, so deploy again after a

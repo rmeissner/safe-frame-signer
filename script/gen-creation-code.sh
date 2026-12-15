@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 
 OBJECTS=(
     "src/FrameSigner.yul FrameSigner FrameSigner"
+    "src/FrameAccount.yul FrameAccount FrameAccount"
 )
 
 tmp=$(mktemp)

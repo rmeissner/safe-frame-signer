@@ -10,8 +10,8 @@ PR strategy: stacked
 
 A reference for the simplest possible EIP-8141 smart account: `FrameAccount`. It is bound to one immutable claim key
 `(verifier, key)` and is meant as a drop-in replacement for an EOA. An EOA's built-in default code only accepts
-`SECP256K1_VERIFIER`; `FrameAccount` does the same job for **any** verifier, for example `P256_VERIFIER` or
-`LEANSPHINCS_VERIFIER`.
+`SECP256K1_VERIFIER`; `FrameAccount` does the same job for **any** verifier, for example secp256k1 or
+leanSPHINCS (`P256_VERIFIER` is not on the hegota-devnet-0 devnet).
 
 The account does one thing: in a `VERIFY` frame it approves the transaction if the whole frame transaction is signed
 by its key, that is if `HASCLAIM(verifier, key, TXPARAM(SIG_HASH))` is 1. Any other call succeeds and does nothing,
@@ -28,8 +28,8 @@ Steps (one PR each, stacked):
 2. **Account contract**: `src/FrameAccount.yul`, its interface, the test harness and Foundry tests.
 3. **Factory**: `FrameAccountFactory` (`CREATE2`), generated creation code, devnet deployment.
 4. **Client**: helpers to predict and deploy an account and to build its frames, with unit tests.
-5. **End to end**: a devnet run with secp256k1 and leanSPHINCS accounts, including deployment inside the first frame
-   transaction, plus rejection cases.
+5. **End to end**: a devnet run with secp256k1 and leanSPHINCS accounts deployed by a relayer transaction, plus
+   rejection cases and an informational try of deployment inside the first frame transaction.
 6. **Benchmark**: the account against an EOA's default code and a regular transaction, in `docs/gas.md`.
 7. **Cleanup**: remove this epic file.
 
@@ -90,7 +90,11 @@ devnet only.
 A `FrameAccountFactory` deploys accounts with `CREATE2` (salt 0), so the address depends only on `(verifier, key)`
 and can be funded before deployment, like an EOA address derived from a key. The factory keeps no storage, which
 EIP-8141 requires of a factory used in a deploy frame. EIP-8141 Example 1b deploys the account in a `DEFAULT` frame
-before the `VERIFY` frame of the same transaction; the e2e run tries this.
+before the `VERIFY` frame of the same transaction. That puts the deploy in the validation prefix, which the public
+mempool limits (`MAX_VERIFY_GAS` = 100000), so the main path is different: a third account (the relayer) funds the
+predicted address and deploys the account with a regular transaction to `FrameAccountFactory.deploy`. A front-run
+deployment is harmless (same code, same address, `deploy` is idempotent). The e2e run tries the self-paying deploy
+frame once, as an informational case.
 
 The factory duplicates the 37 lines of `FrameSignerFactory` instead of sharing a base contract, to keep the existing
 contract unchanged and each file readable on its own.
@@ -104,6 +108,9 @@ contract unchanged and each file readable on its own.
 - **Strict account that reverts on unknown calls:** rejected at the user's request in favour of EOA-like behaviour,
   so the account can receive ETH from contracts and regular transactions.
 - **ERC-1271 on the account:** left out to keep the reference minimal. `FrameSigner` already shows that pattern.
+- **EIP-7851 migration of an ECDSA EOA** (default-code set-delegate to a `FrameAccount` with an ECDSA-disabled
+  delegation): rejected, because the migration transaction exposes the ECDSA public key in the mempool, and a quantum
+  attacker could recover the key and front-run the migration; not PQ secure.
 - **Solidity with inline assembly:** not possible, solc cannot emit the opcodes (AGENTS.md conventions).
 
 ---
@@ -161,14 +168,16 @@ contract unchanged and each file readable on its own.
 
 For a secp256k1 key and a leanSPHINCS key:
 
-- **deploy in the transaction:** predict the address, fund it from the relayer, send a frame transaction with sender
-  = account: `PROOF` (key over the sig hash), `DEFAULT` (factory deploy), `VERIFY` (flags `0x3`), `SENDER` (ETH
-  transfer to a fresh address). If the devnet rejects the deploy frame, deploy with a regular transaction instead
-  and document it.
-- **second transaction:** `PROOF`, `VERIFY`, `SENDER`, with the account already deployed and the nonce incremented.
+- **deploy by the relayer:** predict the address, fund it from the relayer, deploy with a regular relayer transaction
+  to `FrameAccountFactory.deploy`, check code and getters.
+- **first transaction:** frame transaction with sender = account (nonce 1): `PROOF` (key over the sig hash),
+  `VERIFY` (flags `0x3`), `SENDER` (ETH transfer to a fresh address).
+- **second transaction:** the same, with the nonce incremented.
 - **rejected by the node** (assert the error text): no proof frame; a proof by another key; a proof over a
-  non-canonical `msg`.
+  non-canonical `msg`; `VERIFY` with flags 0.
 - Check the receipts, the frame statuses, the balances and the account nonce.
+- **informational:** the self-paying deploy (a `DEFAULT` deploy frame before `VERIFY`) with a fresh key; the result
+  is recorded, a rejection does not fail the run.
 
 The secp256k1 case also shows the account next to the EOA it replaces: the same key as an EOA sends the same
 transfer with default code (`PROOF`, `VERIFY` to `null`, `SENDER`).
@@ -227,7 +236,7 @@ Phases are stacked: each depends on the one before and none run in parallel. Eac
 
 - **Depends on:** phase 4.
 - `client/scripts/frameAccount.ts`, `client/package.json` (`e2e:account`), `docs/devnet.md` (walk-through and
-  expected output), `FRAME_ACCOUNT_VERIFY_GAS_LIMIT` set to the measured value.
+  expected output), `FRAME_ACCOUNT_VERIFY_GAS_LIMIT` set to the measured value (361).
 - Needs a running devnet (Docker and Kurtosis, `docs/devnet.md`). If the devnet cannot be run, the phase agent
   stops and reports instead of committing an unverified script.
 - About 280 changed lines.
@@ -248,15 +257,16 @@ Phases are stacked: each depends on the one before and none run in parallel. Eac
 ## Open Questions and Assumptions
 
 - **Contracts as senders:** EIP-8141 states that EIP-3607 does not apply to frame transactions, so a contract can be
-  `tx.sender`. Assumed to hold on the devnet (reth `hegota-devnet-0`); phase 5 verifies it.
-- **Deploy frame before `VERIFY`:** the EIP allows it (Example 1b), but the devnet's public mempool policy may
-  reject it. Fallback: deploy with a regular transaction and note it.
+  `tx.sender`. Assumed to hold on the devnet (reth `hegota-devnet-0`); phase 5 verified it (frame transactions with the account as sender are accepted and executed).
+- **Deploy frame before `VERIFY`:** the EIP allows it (Example 1b), but the deploy is part of the validation prefix,
+  which exceeds `MAX_VERIFY_GAS` for the public mempool. Phase 5 measured on hegota-devnet-0: rejected with
+  `verification gas budget exceeded`. Not a blocker, the main path deploys with a regular transaction. Follow-up:
+  deploy in the first frame transaction (self-paying) if the mempool rules allow it later.
 - **Mempool rules for custom `VERIFY` code:** the EIP only recommends ERC-7562-like restrictions. The account reads
-  no storage and calls nothing, so it should pass any such rule. The gas limit of the `VERIFY` frame is measured in
-  phase 5.
+  no storage and calls nothing, so it should pass any such rule. The gas limit of the `VERIFY` frame was measured in
+  phase 5: 361 gas, the minimum the node accepts.
 - **Opcode numbers, parameter indices and verifier addresses** follow the current EIP draft and are provisional, as
   for `FrameSigner`.
 - **Nonce:** a contract account starts at nonce 1 (EIP-161), so the account's first frame transaction uses nonce 1.
-  With a deploy frame the account has no nonce yet when the transaction is built; the e2e run finds out what the
-  devnet expects.
+  With a deploy frame the account has no nonce yet when the transaction is built (the informational case uses 0).
 - **Not a Safe feature:** nothing in Safe or `FrameSigner` changes.

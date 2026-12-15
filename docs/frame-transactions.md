@@ -53,7 +53,7 @@ devnet assignments.
 | Verifier               | Address  | `key`              | `proof`                                      |
 |------------------------|----------|--------------------|----------------------------------------------|
 | `SECP256K1_VERIFIER`   | `0x81a1` | signer address     | `v (1 byte) ‖ r (32) ‖ s (32)`               |
-| `P256_VERIFIER`        | `0x81a2` | public key address | `r ‖ s ‖ qx ‖ qy` (32 bytes each)            |
+| `P256_VERIFIER`        | `0x81a2` | public key address | `r ‖ s ‖ qx ‖ qy` (32 bytes each); not on hegota-devnet-0 |
 | `LEANSPHINCS_VERIFIER` | `0x81a3` | see below          | see below (devnet format differs from the EIP) |
 
 For `SECP256K1_VERIFIER`, `v` is the recovery id in `{0, 1}`, `s` must be low (EIP-2), and the signature is over the

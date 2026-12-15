@@ -11,16 +11,17 @@ import {
 import { APPROVE_EXECUTION_AND_PAYMENT, FrameMode, type Frame } from "./frameTx.js";
 
 /**
- * Execution gas limit of the `VERIFY` frame of a `FrameAccount` sender. An estimate: the account's VERIFY path is
- * small (one `HASCLAIM` check and `APPROVE`), so 10000 is chosen with a wide margin. Phase 5 of the frame account
- * epic measures it on the devnet and sets the measured value.
+ * Execution gas limit of the `VERIFY` frame of a `FrameAccount` sender. Measured on the devnet (`npm run e2e:account`):
+ * the frame is charged what it uses, 361 gas, for a secp256k1 and a leanSPHINCS account. A limit of 360 is rejected by
+ * the node ("validation prefix execution failed") and 361 is accepted, so this is the minimum. It has no margin: a
+ * change of the account code or of the opcode gas costs changes it.
  */
-export const FRAME_ACCOUNT_VERIFY_GAS_LIMIT = 10_000n;
+export const FRAME_ACCOUNT_VERIFY_GAS_LIMIT = 361n;
 
 /**
  * Gas limits of the deploy frame. Estimates: forge needs about 330k execution gas for a `deploy`, and the devnet
  * charges state gas separately (EIP-8037, `docs/devnet.md`), so both limits are generous. Unused gas is not charged.
- * Phase 5 measures them on the devnet.
+ * Not measured: the devnet rejects the deploy frame in the first transaction (`docs/devnet.md`), so the estimates stay.
  */
 export const DEPLOY_FRAME_ACCOUNT_GAS_LIMIT = 500_000n;
 export const DEPLOY_FRAME_ACCOUNT_STATE_GAS_LIMIT = 1_000_000n;

@@ -8,10 +8,22 @@ solc_version = "0.8.30"
 evm_version = "prague"
 optimizer = true
 optimizer_runs = 200
-# Forge compiles all Yul files of a solc configuration in one run, which solc only supports for a single file.
-# The harness therefore gets its own configuration (via_ir has no effect on Yul).
-additional_compiler_profiles = [{ name = "harness", via_ir = true }]
-compilation_restrictions = [{ paths = "test/yul/FrameSignerHarness.yul", via_ir = true }]
+# Forge compiles all Yul files of a solc configuration in one run, which solc only supports for a single file. Every
+# Yul file therefore needs a configuration of its own. FrameSigner uses the default one; the others get a profile that
+# differs in via_ir (no effect on Yul) and/or optimizer_runs (201, only the constant optimizer uses it). Restrictions
+# can only select by via_ir and min/max optimizer_runs, so these are the settings that tell the profiles apart. Every
+# Yul file has a restriction that matches exactly one profile; otherwise forge may group two files in one run.
+additional_compiler_profiles = [
+    { name = "signerHarness", via_ir = true },
+    { name = "account", optimizer_runs = 201 },
+    { name = "accountHarness", via_ir = true, optimizer_runs = 201 },
+]
+compilation_restrictions = [
+    { paths = "src/FrameSigner.yul", max_optimizer_runs = 200, via_ir = false },
+    { paths = "test/yul/FrameSignerHarness.yul", max_optimizer_runs = 200, via_ir = true },
+    { paths = "src/FrameAccount.yul", min_optimizer_runs = 201, via_ir = false },
+    { paths = "test/yul/FrameAccountHarness.yul", min_optimizer_runs = 201, via_ir = true },
+]
 
 # Tests read the Yul artifacts (vm.getCode cannot parse their null ABI).
 fs_permissions = [{ access = "read", path = "out" }, { access = "write", path = "deployments" }]

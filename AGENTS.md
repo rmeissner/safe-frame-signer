@@ -30,8 +30,8 @@ Implemented:
 - `lib/`: git submodules `forge-std` and `safe-smart-account` (pinned to `v1.5.0`).
 - `src/FrameSigner.yul`, `src/interfaces/IFrameSigner.sol`, `src/libraries/FrameConstants.sol`: the signer.
 - `src/FrameAccount.yul`, `src/interfaces/IFrameAccount.sol`: minimal EIP-8141 smart account bound to one claim key
-  that approves a `VERIFY` frame if the key signed the transaction and otherwise behaves like an EOA (epic in
-  `epics/`). `test/yul/FrameAccountHarness.yul` is its harness (differs only in the `frame opcodes` block),
+  that approves a `VERIFY` frame if the key signed the transaction and otherwise behaves like an EOA.
+  `test/yul/FrameAccountHarness.yul` is its harness (differs only in the `frame opcodes` block),
   `test/mocks/MockFrame.sol` its mock of `TXPARAM`, `FRAMEPARAM` and `HASCLAIM`, `test/FrameAccount.t.sol` its tests.
 - `src/FrameSignerFactory.sol`: CREATE2 deployment of signers. `src/generated/FrameSignerCode.sol` embeds the Yul
   creation code and is generated, do not edit it.
@@ -49,8 +49,8 @@ Implemented:
   (`leanSphincsSigner`, `signLeanSphincsProof`) in the devnet format (`docs/frame-transactions.md`). Uses the beta
   dependency `@kevaundray/lean-pq` `0.23.0-beta.3`, pinned exactly.
 - `client/src/frameAccount.ts`: helpers for `FrameAccount` senders: CREATE2 address prediction
-  (`frameAccountAddress`), factory ABI and deploy calldata, `VERIFY` and deploy frames (gas limits are estimates until
-  phase 5 of the frame account epic measures them).
+  (`frameAccountAddress`), factory ABI and deploy calldata, `VERIFY` and deploy frames (the `VERIFY` gas limit is
+  measured on the devnet, the deploy frame's gas limits are estimates).
 - `client/scripts/e2e.ts`: end-to-end run on the devnet (`npm run e2e` in `client/`, see `docs/devnet.md`).
 - `client/scripts/frameAccount.ts`: end-to-end run of `FrameAccount` senders on the devnet (`npm run e2e:account` in
   `client/`, see `docs/devnet.md`).
@@ -131,4 +131,6 @@ Foundry's EVM does not know `HASCLAIM`: executing `0xb4` halts. The tests theref
 - The devnet can reject valid frame transactions shortly after it starts (`validation prefix execution failed`), and
   the mempool fee rule is unchecked (`docs/devnet.md`).
 - `docs/gas.md` leaves 9000 gas of the SENDER frame (frame transport against a regular transaction) unexplained.
+- Deploying a `FrameAccount` in its own first frame transaction (self-paying) is rejected by the public mempool
+  (`verification gas budget exceeded`); retry if the mempool rules allow it later (`docs/devnet.md`).
 - All verifier addresses, the opcode and gas costs are provisional and follow the EIP drafts.

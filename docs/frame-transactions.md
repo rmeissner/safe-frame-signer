@@ -45,6 +45,10 @@ you trust. Outside a frame transaction the instruction is not available.
 - All of these, like `HASCLAIM`, halt outside a frame transaction. The account therefore runs them only if
   `CALLER == ENTRY_POINT`, so a regular call or ETH transfer to it never reaches an opcode.
 
+`FrameAccount` is a new contract and not a migration of an existing ECDSA EOA to a `FrameAccount` delegation (EIP-7851
+set-delegate, with ECDSA disabled). That migration was rejected: its transaction exposes the ECDSA public key in the
+mempool, so a quantum attacker could recover the key and front-run it, which is not post-quantum secure.
+
 ## Protocol verifiers
 
 Each is a claim-only address, not a precompile: only a proof frame targeting it invokes the verifier. The addresses are provisional

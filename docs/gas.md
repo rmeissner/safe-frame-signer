@@ -155,6 +155,60 @@ Not measured here. The numbers below are quoted from
 - Only one-owner Safes were measured. With more owners, each FrameSigner owner adds a proof frame (3100 gas plus 129 bytes of frame data), each EOA owner adds
   an `ecrecover` and 65 bytes of calldata.
 
+## FrameAccount against an EOA
+
+The same ETH transfer (0.1 ETH to a fresh address) from a sender that is a `FrameAccount` (a contract that authorizes
+frame transactions, see [frame-transactions.md](frame-transactions.md)) and from an EOA. Each sender was warmed up with
+one transfer. Median of 3 runs; `npm run benchmark:account`.
+
+| Variant | Transport | Sender authorization |
+|---------|-----------|----------------------|
+| E | frame tx: PROOF (secp256k1), VERIFY (target null), SENDER | EOA with default code |
+| F | frame tx: PROOF (secp256k1), VERIFY (`frameAccountVerifyFrame`), SENDER | `FrameAccount` with a secp256k1 key |
+| G | frame tx: PROOF (leanSPHINCS), VERIFY, SENDER | `FrameAccount` with a leanSPHINCS key |
+| H | regular EIP-1559 transaction | EOA |
+
+| Variant | Total | Non-frame (intrinsic) | PROOF / VERIFY / SENDER frame gas | SENDER execution / state gas | Tx bytes |
+|---------|------:|----------------------:|----------------------------------:|-----------------------------:|---------:|
+| E EOA, frame tx | 210761 | 20961 | 3100 / 100 / 186600 | 3000 / 183600 | 261 |
+| F FrameAccount secp256k1, frame tx | 211022 | 20961 | 3100 / 361 / 186600 | 3000 / 183600 | 261 |
+| G FrameAccount leanSPHINCS, frame tx | 568976 | 360715 | 21300 / 361 / 186600 | 3000 / 183600 | 5881 |
+| H EOA, EIP-1559 tx | 204600 | 204600 | none | none | 123 |
+
+Totals were identical in all 3 runs of every variant. Non-frame gas is the total minus the sum of the frame gas. For H
+it is the whole transaction: 21000 plus the 183600 state gas of the new recipient account. Transaction size: serialized
+frame transaction (E to G) or signed regular transaction (H).
+
+### Deployment
+
+A `FrameAccount` is deployed once per key with `FrameAccountFactory.deploy`, by a third account (the relayer) in a
+regular transaction. 3 deployments with fresh keys:
+
+| Deployment | Gas used |
+|------------|---------:|
+| `FrameAccountFactory.deploy` (FrameAccount, runtime code 288 bytes) | 659502 (identical in all runs) |
+| EOA | none (0) |
+
+For comparison, `FrameSignerFactory.deploy` costs 987315 (runtime code 502 bytes) and a Safe proxy about 1176533.
+
+### Analysis
+
+- The account costs 261 gas more than an EOA (F against E, +0.12%). The only difference is the VERIFY frame: 361 gas
+  for the account (the `FrameAccount` code runs `HASCLAIM` and approves) against 100 for the EOA's default code. The
+  intrinsic gas is the same (20961), because the transactions are the same size (261 bytes), and so is the SENDER
+  frame.
+- Frame transport against a regular transfer (E against H): 6161 gas (+3.0%). The two frames PROOF (3100) and VERIFY
+  (100) are 3200, the SENDER frame has 3000 execution gas that H has not (not investigated), and the intrinsic gas
+  is 39 lower (20961 against 21000).
+- G costs 357954 more than F (2.7 times) and 5881 bytes against 261. As in variant D, most of it is the proof frame
+  data (5746 bytes, 5617 more than F's 129): 339754 more non-frame (intrinsic) gas, priced as described in "How the
+  node prices frame data". The rest is the proof frame's execution gas (21300 against 3100, 18200 more). The VERIFY
+  frame costs the same 361 as in F.
+- The deployment (659502 gas) is one-off, not per transaction, and is paid by a third account. The account still
+  needs ETH before its first transaction, because it pays for its own transactions.
+- These numbers say nothing about mainnet costs: gas schedule, state gas and verifier gas are provisional on this
+  devnet.
+
 ## Reproduce
 
 Start the devnet and deploy as described in [devnet.md](devnet.md), then:
@@ -166,6 +220,9 @@ cd client && npm ci && npm run benchmark
 The script reads `devnet/.env` and `deployments/devnet.json` like the e2e script and prints the tables above (plus
 the per-frame gas, the SENDER receipt fields and the data pricing model of "Variant D" for each frame variant). It needs about 6 minutes (a block takes 6 s) and spends a few ETH of
 the prefunded account on the Safes and the transfers.
+
+`npm run benchmark:account` does the same for "FrameAccount against an EOA" (it needs the `frameAccountFactory` of the
+deployment, about 3 minutes, 6 ETH).
 
 ## Versions
 

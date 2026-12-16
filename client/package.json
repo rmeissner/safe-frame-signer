@@ -9,6 +9,7 @@
     "e2e": "tsx scripts/e2e.ts",
     "e2e:account": "tsx scripts/frameAccount.ts",
     "benchmark": "tsx scripts/benchmark.ts",
+    "benchmark:account": "tsx scripts/benchmarkAccount.ts",
     "test": "vitest run"
   },
   "devDependencies": {

@@ -132,6 +132,110 @@ Notes:
 - A proof frame is charged its full execution gas limit. The client sets it to exactly what a `SECP256K1_VERIFIER`
   proof frame needs, 3100 (see [frame-transactions.md](frame-transactions.md#protocol-verifiers)).
 
+## FrameAccount end to end
+
+`npm run e2e:account` (in `client/`, same prerequisites and deployment as above) runs `FrameAccount` senders: a smart
+account bound to one `(verifier, key)` that is deployed with `FrameAccountFactory` and sends its own frame
+transactions. `client/scripts/frameAccount.ts`, for a secp256k1 key and for a leanSPHINCS key:
+
+1. predicts the account address (factory `predict`, checked against `frameAccountAddress` and the generated creation
+   code), funds it with 2 ETH from the relayer and deploys it with a regular relayer transaction (the address is
+   funded first, and a front-run deployment is harmless: same code, same address, `deploy` is idempotent). It checks
+   code, `verifier()`, `key()` and the nonce (1 after `CREATE2`);
+2. sends PROOF (account key over the canonical signature hash), VERIFY (`frameAccountVerifyFrame`, target `null`) and
+   SENDER (0.5 ETH to a fresh address) with sender = account, twice (nonce 1, then 2), and checks receipt, frame
+   receipts, balances and nonce. Positive sends are retried up to 5 times after 10 s if the node answers
+   `validation prefix execution failed` (see the note on the first minutes after the start above);
+3. asserts the node's error for: no proof frame, a proof by another key of the same verifier, a proof over a
+   non-zero `msg`, VERIFY with flags 0 (`unrecognized validation prefix`) and a VERIFY gas limit one below the minimum;
+4. for the secp256k1 key, sends the same transfer from the key as a plain EOA with default code, for comparison;
+5. informational: tries the deployment in the account's first frame transaction (DEFAULT deploy frame before VERIFY).
+
+Expected output (addresses and hashes differ per run):
+
+```
+--- secp256k1 account ---
+FrameAccount 0x694ad7cC203d8c003bd1F1F87bfcB41edeCC63fd (key 0x0000...3c9a) deployed by the relayer, funded with 2 ETH, nonce 1
+
+[secp256k1 positive] frames: PROOF, VERIFY, SENDER, nonce 1
+[secp256k1 positive] tx 0x89a8...09e7: status success, gas used 211022
+[secp256k1 positive] frame receipts: ok/3100 gas, ok/361 gas, ok/186600 gas
+[secp256k1 positive] OK: recipient +0.5 ETH, sender -0.50000001 ETH, nonce 1 -> 2
+
+[secp256k1 second] frames: PROOF, VERIFY, SENDER, nonce 2
+[secp256k1 second] tx 0x8059...fb67: status success, gas used 211022
+[secp256k1 second] frame receipts: ok/3100 gas, ok/361 gas, ok/186600 gas
+[secp256k1 second] OK: recipient +0.5 ETH, sender -0.50000001 ETH, nonce 2 -> 3
+[secp256k1] VERIFY frame charged 361 gas (limit 361)
+
+[secp256k1 no proof] frames: VERIFY, SENDER
+[secp256k1 no proof] rejected by the node: EIP-8141 public mempool policy: validation prefix execution failed
+
+[secp256k1 other key] frames: PROOF, VERIFY, SENDER
+[secp256k1 other key] rejected by the node: EIP-8141 public mempool policy: validation prefix execution failed
+
+[secp256k1 non-canonical msg] frames: PROOF, VERIFY, SENDER
+[secp256k1 non-canonical msg] rejected by the node: EIP-8141 public mempool policy: validation prefix execution failed
+
+[secp256k1 VERIFY flags 0] frames: PROOF, VERIFY, SENDER
+[secp256k1 VERIFY flags 0] rejected by the node: EIP-8141 public mempool policy: unrecognized validation prefix
+
+[secp256k1 VERIFY gas limit 360] frames: PROOF, VERIFY, SENDER
+[secp256k1 VERIFY gas limit 360] rejected by the node: EIP-8141 public mempool policy: validation prefix execution failed
+
+--- leanSPHINCS account ---
+FrameAccount 0xB8aCbf092E86f00105a1DdE84D6f5FBe08839E79 (key 0x9ceb...7437) deployed by the relayer, funded with 2 ETH, nonce 1
+
+[leanSPHINCS positive] frames: PROOF, VERIFY, SENDER, nonce 1
+[leanSPHINCS positive] tx 0x3564...b6db: status success, gas used 568976
+[leanSPHINCS positive] frame receipts: ok/21300 gas, ok/361 gas, ok/186600 gas
+[leanSPHINCS positive] OK: recipient +0.5 ETH, sender -0.50000001 ETH, nonce 1 -> 2
+
+[leanSPHINCS second] frames: PROOF, VERIFY, SENDER, nonce 2
+[leanSPHINCS second] tx 0xb6a3...2669: status success, gas used 568976
+[leanSPHINCS second] frame receipts: ok/21300 gas, ok/361 gas, ok/186600 gas
+[leanSPHINCS second] OK: recipient +0.5 ETH, sender -0.50000001 ETH, nonce 2 -> 3
+[leanSPHINCS] VERIFY frame charged 361 gas (limit 361)
+
+[leanSPHINCS no proof] frames: VERIFY, SENDER
+[leanSPHINCS no proof] rejected by the node: EIP-8141 public mempool policy: validation prefix execution failed
+
+[leanSPHINCS other key] frames: PROOF, VERIFY, SENDER
+[leanSPHINCS other key] rejected by the node: EIP-8141 public mempool policy: validation prefix execution failed
+
+[leanSPHINCS non-canonical msg] frames: PROOF, VERIFY, SENDER
+[leanSPHINCS non-canonical msg] rejected by the node: EIP-8141 public mempool policy: validation prefix execution failed
+
+[leanSPHINCS VERIFY flags 0] frames: PROOF, VERIFY, SENDER
+[leanSPHINCS VERIFY flags 0] rejected by the node: EIP-8141 public mempool policy: unrecognized validation prefix
+
+[leanSPHINCS VERIFY gas limit 360] frames: PROOF, VERIFY, SENDER
+[leanSPHINCS VERIFY gas limit 360] rejected by the node: EIP-8141 public mempool policy: validation prefix execution failed
+
+--- EOA 0x0a502C210C288d412d2dB56c1EfF26a310BC3C9a (default code) ---
+
+[EOA positive] frames: PROOF, VERIFY, SENDER, nonce 0
+[EOA positive] tx 0xbc07...018a: status success, gas used 210761
+[EOA positive] frame receipts: ok/3100 gas, ok/100 gas, ok/186600 gas
+[EOA positive] OK: recipient +0.5 ETH, sender -0.50000001 ETH, nonce 0 -> 1
+[EOA] VERIFY frame charged 100 gas, SENDER frame 186600 gas
+
+--- informational: deploy frame in the first transaction ---
+[deploy frame] frames: PROOF, DEFAULT, VERIFY, SENDER, nonce 0
+[deploy frame] not accepted (informational): EIP-8141 public mempool policy: verification gas budget exceeded
+```
+
+Gas measured on the devnet: the VERIFY frame of a `FrameAccount` is charged what it uses, 361 gas (an EOA's default
+code: 100), so `FRAME_ACCOUNT_VERIFY_GAS_LIMIT` is 361: 360 is rejected, 361 accepted. Unlike a proof frame, a VERIFY
+frame is not charged its limit. A transfer costs 211022 gas from a secp256k1 account (210761 from the EOA) and 568976
+from a leanSPHINCS account; the SENDER frame costs 186600 in all three.
+
+Deployment in the first transaction is not accepted by the node: `verification gas budget exceeded`. The deploy
+frame is part of the validation prefix (the frames up to the one that sets the payer), which the public mempool limits
+to `MAX_VERIFY_GAS` = 100000. So the main path deploys with a regular transaction. Follow-up: deploy in the first
+frame transaction (self-paying) if the mempool rules allow it later. The deploy frame's gas was not measured, so
+`DEPLOY_FRAME_ACCOUNT_GAS_LIMIT` and its state gas limit stay estimates.
+
 ## Configuration
 
 `devnet/network_params.yaml` is the ethereum-package args file. The settings that change often are variables at

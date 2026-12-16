@@ -52,6 +52,8 @@ Implemented:
   (`frameAccountAddress`), factory ABI and deploy calldata, `VERIFY` and deploy frames (gas limits are estimates until
   phase 5 of the frame account epic measures them).
 - `client/scripts/e2e.ts`: end-to-end run on the devnet (`npm run e2e` in `client/`, see `docs/devnet.md`).
+- `client/scripts/frameAccount.ts`: end-to-end run of `FrameAccount` senders on the devnet (`npm run e2e:account` in
+  `client/`, see `docs/devnet.md`).
 - `client/scripts/benchmark.ts`: gas benchmark against an ECDSA owner on the devnet (`npm run benchmark`, results in `docs/gas.md`).
 - `devnet/`: Kurtosis scripts for a local network with frame transaction support (`docs/devnet.md`).
 - `docs/devnet.md`, `docs/gas.md`: the devnet and the gas benchmark.
@@ -77,12 +79,13 @@ Client (`client/`, Node 22):
 cd client && npm ci
 npm run lint && npm run typecheck && npm test
 npm run e2e         # end to end on the devnet, needs a deployment (below)
+npm run e2e:account # end to end of FrameAccount senders on the devnet, see docs/devnet.md
 npm run benchmark   # gas benchmark on the devnet, see docs/gas.md
 ```
 
 Devnet (needs Docker and Kurtosis, see `docs/devnet.md`): `devnet/start.sh`, `devnet/status.sh`, `devnet/stop.sh`.
 End to end: deploy with `forge script script/DeployDevnet.s.sol` (flags in the walk-through in `docs/devnet.md`), then
-`npm run e2e` in `client/`. The devnet runs, e2e and benchmark are local only, not part of CI.
+`npm run e2e` (or `e2e:account`) in `client/`. The devnet runs, e2e and benchmark are local only, not part of CI.
 
 ## Conventions
 
